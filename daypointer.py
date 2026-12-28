@@ -301,10 +301,16 @@ if __name__ == "__main__":
     if args.diagnose:
         diagnose(args.inspect, saved_address())
         sys.exit(0)
-    lock_dir = os.path.join(os.getenv("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
-                            "DayPointer")
-    os.makedirs(lock_dir, exist_ok=True)
-    lock = QLockFile(os.path.join(lock_dir, "daypointer.lock"))
+    # XDG_RUNTIME_DIR (/run/user/$UID) clears at logout; config dir is the fallback.
+    runtime = os.getenv("XDG_RUNTIME_DIR")
+    if runtime and os.access(runtime, os.W_OK):
+        lock_path = os.path.join(runtime, "daypointer.lock")
+    else:
+        lock_dir = os.path.join(os.getenv("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+                                "DayPointer")
+        os.makedirs(lock_dir, exist_ok=True)
+        lock_path = os.path.join(lock_dir, "daypointer.lock")
+    lock = QLockFile(lock_path)
     if not lock.tryLock(0):
         print("daypointer: another instance is running", file=sys.stderr)
         sys.exit(1)
