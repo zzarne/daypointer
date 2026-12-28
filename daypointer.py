@@ -45,6 +45,7 @@ class Panel(QWidget):
         self.pending = False
         self.testing = False
         self.mode = self.store.value("presenting", True, type=bool)
+        self.saved = self.mode
         self.form = QFormLayout(self)
         self.state = QLabel("Pair in Bluetooth settings, then choose a controller.")
         self.state.setWordWrap(True)
@@ -80,6 +81,7 @@ class Panel(QWidget):
         self.row(("Reset bindings", self.defaults), ("Recalibrate", self.reset))
         self.raw = QLabel("No readings")
         self.raw.setWordWrap(True)
+        self.raw.setTextFormat(Qt.TextFormat.PlainText)
         self.form.addRow(self.raw)
         buttons = [("Inspect", lambda: self.start(True))]
         if not inspect:
@@ -151,7 +153,9 @@ class Panel(QWidget):
         self.change.setText("Switch to " + target)
         self.tray.setIcon(icon(self.mode))
         self.tray.setToolTip("DayPointer • " + name + " • " + self.state.text()[:90])
-        self.store.setValue("presenting", self.mode)
+        if self.saved != self.mode:
+            self.saved = self.mode
+            self.store.setValue("presenting", self.mode)
 
     def toggle(self):
         self.mode = not self.mode

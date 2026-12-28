@@ -34,8 +34,10 @@ class Output:
             device.syn()
 
     def close(self):
-        self.pointer.close()
-        self.keyboard.close()
+        try:
+            self.pointer.close()
+        finally:
+            self.keyboard.close()
 
 
 async def receive(address, events):
