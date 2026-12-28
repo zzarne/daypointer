@@ -3,7 +3,6 @@
 import argparse
 import os
 import queue
-import re
 import shutil
 import subprocess
 import threading
@@ -14,7 +13,7 @@ from PyQt6.QtGui import QIcon, QPainter, QColor, QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboBox,
                              QCheckBox, QFormLayout, QHBoxLayout,
                              QSystemTrayIcon, QMenu, QDoubleSpinBox, QMessageBox)
-from devices import Output, worker
+from devices import Output, worker, diagnose, MAC
 from engine import Engine, ACTIONS, DEFAULT
 
 
@@ -171,7 +170,7 @@ class Panel(QWidget):
 
     def start(self, test):
         address = self.address.currentText().strip().upper()
-        if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", address):
+        if not MAC.fullmatch(address):
             QMessageBox.warning(self, "Controller", "Choose or paste a Bluetooth MAC address.")
             return
         self.stop()
@@ -287,6 +286,7 @@ if __name__ == "__main__":
     app = QApplication([])
     panel = Panel(args.inspect)
     panel.show()
+    diagnose(args.inspect, panel.store.value("address", ""))
     try:
         app.exec()
     except KeyboardInterrupt:

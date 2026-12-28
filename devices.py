@@ -1,10 +1,70 @@
 """Bluetooth worker and a narrow virtual input adapter."""
 import asyncio
 import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
 import time
 from engine import POSE, KEYS, MOUSE, decode
 
 NAME = "Daydream controller"  # Advertised name; stable across RPA rotation.
+MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
+
+
+def _ctl(*args):
+    """bluetoothctl stdout; empty when unavailable or failing."""
+    try:
+        return subprocess.run(["bluetoothctl", *args], capture_output=True,
+                              text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def diagnose(inspect, address):
+    """Print actionable first-run hints on stderr. Silent when all is well."""
+    def hint(msg):
+        print(f"daypointer: {msg}", file=sys.stderr)
+
+    if not inspect:
+        if not os.path.isdir("/sys/module/uinput"):
+            hint("uinput module not loaded - sudo modprobe uinput")
+        elif not os.access("/dev/uinput", os.W_OK):
+            hint('no write access - sudo setfacl -m "u:$(id -un):rw" /dev/uinput')
+    try:
+        out = subprocess.run(["getfacl", "-b", "/dev/uinput"], capture_output=True,
+                             text=True, timeout=3).stdout
+        user = pwd.getpwuid(os.getuid()).pw_name
+        if re.search(rf"^user:{re.escape(user)}:", out, re.M):
+            hint('revoke after quit - sudo setfacl -x "u:$(id -un)" /dev/uinput')
+    except (OSError, subprocess.SubprocessError, KeyError):
+        pass
+    if not shutil.which("bluetoothctl"):
+        return
+    if "Powered: no" in _ctl("show"):
+        hint("bluetooth off - sudo systemctl enable --now bluetooth")
+        return
+    if address and MAC.fullmatch(address.upper()):
+        info = _ctl("info", address.upper())
+        if "Connected: yes" in info:
+            hint(f"{address} held by the OS - bluetoothctl disconnect {address}")
+        elif "Paired: yes" not in info:
+            hint(f"pair first - bluetoothctl pair {address} && bluetoothctl trust {address}")
+        elif "Trusted: no" in info:
+            hint(f"trust for notifications - bluetoothctl trust {address}")
+
+
+async def _held(address):
+    """True when bluetoothctl reports the controller connected by the OS."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "bluetoothctl", "info", address,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(proc.communicate(), 5)
+    except OSError:
+        return False
+    return b"Connected: yes" in out
 
 
 class Output:
@@ -63,7 +123,8 @@ async def discover(address, timeout):
             device = None
         if device is not None:
             return device
-    raise BleakError(f"Device with address {address} was not found.")
+    held = " • OS holds the connection" if await _held(address) else ""
+    raise BleakError(f"Device with address {address} was not found{held}")
 
 
 async def receive(address, events):

@@ -68,6 +68,8 @@ The grant lasts until removed or the node is recreated. Any process under
 that UID can inject input during this time. Revocation does not close existing
 handles. Never run the GUI with sudo. Avoid world-writable device permissions
 and broad input group membership. Stop before locking or switching seats.
+Startup prints actionable hints on stderr (module load, ACL grant and revoke,
+Bluetooth power, pairing, OS-held connection).
 The app declares only mouse axes, three buttons and the listed keys. This
 limits accidental output through those devices, not what other programs with
 node access could create. BLE address selection is not cryptographic identity.
