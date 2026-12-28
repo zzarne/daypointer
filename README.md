@@ -102,8 +102,8 @@ shared hosts. To undo, remove only the files you added and reboot.
 | Volume + / − | Previous / next slide (PageUp / PageDown) |
 
 The tray icon letter shows the mode (P/M); its color shows state: gray idle,
-amber searching, red while the OS holds the controller, teal/purple connected.
-The settings window uses the same icon.
+amber searching, red while the OS holds the controller, blue calibrating,
+teal/purple connected. The settings window uses the same icon.
 
 Presenter starts with movement off. Clicks and slide controls stay live.
 In Mouse mode, hold App, reposition your hand and release to resume.
@@ -127,7 +127,9 @@ Without a tray leave the window minimized. Quit exits completely.
   Bleak scans by address, then by the advertised name. Confirm the bond if connected without notifications.
   Stop and restart after Bluetooth adapter changes.
 - Calibration accepts 40 consecutive quiet samples. A soft surface helps.
-  Increase the dead zone for jitter. Very slow deliberate movement may be
+  Raise Calibration tol (°/s) to accept hand tremor. The learned bias persists
+  in settings and reloads at the next start; Recalibrate or holding Home
+  replaces it. Increase the dead zone for jitter. Very slow deliberate movement may be
   learned as bias. A gap over 350 ms releases held buttons. Reconnect starts
   disarmed until every button is up. Hold Home again if drift returns.
 - If the cursor works but keys don't, verify window focus and check desktop

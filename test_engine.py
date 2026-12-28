@@ -69,6 +69,19 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.e.ready)
         self.assertFalse(self.log)
 
+    def test_saved_bias(self):
+        e = Engine(lambda *a: self.log.append(a), bias=[3., -2., 1.])
+        self.assertTrue(e.ready)
+        self.assertEqual(e.bias, [3., -2., 1.])
+
+    def test_lenient_tolerance(self):
+        e = Engine(lambda *a: self.log.append(a), tol=12)
+        tick = 0
+        for _ in range(42):
+            tick = (tick + 10) % 512
+            e.feed(Sample(tick, (8, 0, 0), (0, 0), 0), tick / 100)
+        self.assertTrue(e.ready)
+
     def test_lost_packets(self):
         self.send(1)
         self.send()

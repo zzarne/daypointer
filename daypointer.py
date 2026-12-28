@@ -49,6 +49,7 @@ class Panel(QWidget):
         self.testing = False
         self.mode = self.store.value("presenting", True, type=bool)
         self.saved = self.mode
+        self.bias_sig = str(self.store.value("bias", ""))
         if autostart:
             address = self.store.value("address", "").strip().upper()
             if MAC.fullmatch(address):
@@ -76,6 +77,7 @@ class Panel(QWidget):
             self.bind[name] = box
         self.speed = self.spin("Speed (px/°)", "speed", 24, 1, 100)
         self.dead = self.spin("Dead zone (°/s)", "dead", 1.5, 0, 12)
+        self.ctol = self.spin("Calibration tol (°/s)", "ctol", 4, 2, 16)
         self.axis = QComboBox()
         self.axis.addItems(["Y", "Z"])
         self.axis.setCurrentText(self.store.value("axis", "Y"))
@@ -155,8 +157,12 @@ class Panel(QWidget):
             self.state.setText(str(exc))
 
     def tray_color(self):
-        colors = {"idle": "#808080", "searching": "#d0a030", "held": "#c0392b"}
-        return colors.get(self.conn, "#007773" if self.mode else "#5b43bd")
+        state = self.conn
+        if state == "connected" and self.engine is not None and not self.engine.ready:
+            state = "calibrating"
+        colors = {"idle": "#808080", "searching": "#d0a030", "held": "#c0392b",
+                  "calibrating": "#2e86de"}
+        return colors.get(state, "#007773" if self.mode else "#5b43bd")
 
     def refresh(self):
         name = "Presenter" if self.mode else "Mouse"
@@ -196,16 +202,21 @@ class Panel(QWidget):
         self.conn = "searching"
         bindings = {k: b.currentText() for k, b in self.bind.items()}
         x, y = [b.isChecked() for b in self.inv]
-        speed, dead = self.speed.value(), self.dead.value()
+        speed, dead, ctol = self.speed.value(), self.dead.value(), self.ctol.value()
         for k, v in dict(bindings, address=address, X=x, Y=y, speed=speed,
-                         dead=dead, axis=self.axis.currentText()).items():
+                         dead=dead, ctol=ctol, axis=self.axis.currentText()).items():
             self.store.setValue(k, v)
         self.testing = test
         self.action = "—"
         if not test:
             self.output = Output()
+        try:
+            bias = [float(v) for v in str(self.store.value("bias", "")).split(",") if v.strip()]
+        except ValueError:
+            bias = []
         self.engine = Engine(self.send, bindings, self.mode, speed, dead,
-                             1 + self.axis.currentIndex(), x, y)
+                             1 + self.axis.currentIndex(), x, y,
+                             tol=ctol, bias=bias if len(bias) == 3 else None)
         self.events = queue.SimpleQueue()
         self.cancel = threading.Event()
         self.thread = threading.Thread(target=worker, args=(address, self.events, self.cancel),
@@ -265,6 +276,11 @@ class Panel(QWidget):
             e.feed(sample, stamp)
             status = "Ready" if e.ready else "Hold still to calibrate"
             self.state.setText(prefix + " • " + status)
+            if e.ready:
+                sig = ",".join(f"{b:.2f}" for b in e.bias)
+                if sig != self.bias_sig:
+                    self.bias_sig = sig
+                    self.store.setValue("bias", sig)
             gyro = ", ".join(f"{n:.1f}" for n in sample.gyro)
             self.raw.setText(f"Gyro {gyro} °/s   •   Pad {sample.touch}\n"
                              f"Buttons {sample.buttons:05b}   •   Last action {self.action}")

@@ -42,16 +42,20 @@ def decode(data):
 class Engine:
     """Emit (action, pressed) or ('move', (dx, dy)). Times in seconds."""
     def __init__(self, emit, bindings=None, presenting=True, speed=24,
-                 dead=1.5, yaw=1, invert_x=False, invert_y=False):
+                 dead=1.5, yaw=1, invert_x=False, invert_y=False, tol=4, bias=None):
         self.emit = emit
         self.bindings = bindings or DEFAULT
         self.presenting = presenting
         self.speed, self.dead, self.yaw = speed, dead, yaw
+        self.tol = tol
         self.sign = (1 if invert_x else -1, 1 if invert_y else -1)
         self.down = Counter()
         self.tick = self.last = self.hold = None
         self.armed = False
         self.calibrate()
+        if bias and len(bias) == 3:
+            self.bias = [float(b) for b in bias]
+            self.ready = True
 
     def clear_motion(self):
         self.frac = [0., 0.]
@@ -92,13 +96,13 @@ class Engine:
 
     def learn(self, gyro):
         # Only accept a sustained, near-stationary window. Track slow bias changes.
-        if max(map(abs, gyro)) > (2 if self.ready else 4):
+        if max(map(abs, gyro)) > (self.tol / 2 if self.ready else self.tol):
             self.still.clear()
             return
         self.still.append(gyro)
         if len(self.still) >= 40:
             axes = list(zip(*self.still))
-            if all(max(a) - min(a) <= 2 for a in axes):
+            if all(max(a) - min(a) <= self.tol / 2 for a in axes):
                 weight = .06 if self.ready else 1
                 for i, a in enumerate(axes):
                     self.bias[i] += weight * (sum(a) / len(a) - self.bias[i])
