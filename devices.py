@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Arne Zellentin
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bluetooth worker and a narrow virtual input adapter."""
 import asyncio
 import os

@@ -205,4 +205,4 @@ affiliated with or endorsed by Google.
 Copyright (c) 2026 Arne Zellentin
 
 DayPointer is distributed under the GNU General Public License
-version 3.0. See [LICENSE](LICENSE) for details.
+version 3 or later. See [LICENSE](LICENSE) for details.

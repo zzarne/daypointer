@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Arne Zellentin
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: GPL-3.0-or-later
 """DayPointer desktop controls. Starts automatically when an address is configured."""
 import argparse
 import os
@@ -90,7 +90,8 @@ class Panel(QWidget):
             box.setChecked(self.store.value(axis, False, type=bool))
             self.inv.append(box)
         self.form.addRow(*self.inv)
-        self.row(("Reset bindings", self.defaults), ("Recalibrate", self.reset))
+        self.row(("Reset bindings", self.defaults), ("Recalibrate", self.reset),
+                 ("About", self.about))
         self.raw = QLabel("No readings")
         self.raw.setWordWrap(True)
         self.raw.setTextFormat(Qt.TextFormat.PlainText)
@@ -107,6 +108,7 @@ class Panel(QWidget):
         self.menu.addAction("Bluetooth settings", self.bluetooth)
         self.menu.addAction("Stop input", self.stop)
         self.menu.addAction("Quit", self.quit)
+        self.menu.addAction("About", self.about)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.activate)
         self.refresh()
@@ -189,6 +191,13 @@ class Panel(QWidget):
     def reset(self):
         if self.engine:
             self.engine.calibrate()
+
+    def about(self):
+        QMessageBox.information(self, "About DayPointer",
+                                "DayPointer\n\nCopyright (c) 2026 Arne Zellentin\n\n"
+                                "GNU GPL-3.0-or-later. This program comes with ABSOLUTELY NO "
+                                "WARRANTY; for details see the LICENSE file or\n"
+                                "https://www.gnu.org/licenses/gpl-3.0.html")
 
     def start(self, test):
         address = self.address.currentText().strip().upper()

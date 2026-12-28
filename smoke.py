@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Arne Zellentin
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline desktop and virtual event smoke tests. Uses no real devices."""
 import os
 import tempfile
