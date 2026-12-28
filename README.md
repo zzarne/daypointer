@@ -3,7 +3,8 @@
 A Linux tray mouse and slide remote for the Google Daydream View controller.
 Python 3.10+, BlueZ, Qt 6 and Linux uinput. No phone, headset, account,
 downloaded app executable, background service or network endpoint required.
-Experimental. Tested with synthetic packets and mocked device output only.
+Experimental. Tested with synthetic packets, mocked device output and a real
+Daydream View controller on CachyOS.
 
 ## First run
 
