@@ -176,8 +176,11 @@ The goal was to create a small, auditable, open-source alternative
 that works with modern Linux desktops, including Wayland.
 
 The initial implementation was generated with assistance from
-OpenAI's ChatGPT and subsequently modified, tested and refined
-on real hardware by the project maintainer.
+OpenAI's ChatGPT (Astra 6.3) and subsequently modified, tested and
+refined on real hardware by the project maintainer. All subsequent
+work was done by Qwen4. No line of code was written by the
+maintainer: DayPointer is 100% AI-generated, directed, reviewed
+and hardware-tested by the maintainer.
 
 ## Acknowledgements
 
