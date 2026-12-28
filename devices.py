@@ -1,5 +1,6 @@
 """Bluetooth worker and a narrow virtual input adapter."""
 import asyncio
+import os
 import time
 from engine import POSE, KEYS, MOUSE, decode
 
@@ -12,13 +13,18 @@ class Output:
         self.e = e
         self.mouse = {k: getattr(e, "BTN_" + v) for k, v in MOUSE.items()}
         self.keys = {k: getattr(e, "KEY_" + v) for k, v in KEYS.items()}
-        self.pointer = UInput({e.EV_KEY: list(self.mouse.values()),
-                               e.EV_REL: [e.REL_X, e.REL_Y]}, name="DayPointer mouse")
+        self.pointer = self.keyboard = None
         try:
+            self.pointer = UInput({e.EV_KEY: list(self.mouse.values()),
+                                   e.EV_REL: [e.REL_X, e.REL_Y]}, name="DayPointer mouse")
             self.keyboard = UInput({e.EV_KEY: list(self.keys.values())},
-                                   name="DayPointer remote")
-        except Exception:
-            self.pointer.close()
+                                    name="DayPointer remote")
+        except Exception as exc:
+            if self.pointer is not None:
+                self.pointer.close()
+            if isinstance(exc, OSError):
+                state = "loaded" if os.path.isdir("/sys/module/uinput") else "missing"
+                raise OSError(f"{exc} (uinput module {state})") from exc
             raise
 
     def send(self, action, value):
