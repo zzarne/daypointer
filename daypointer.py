@@ -3,12 +3,14 @@
 import argparse
 import os
 import queue
+import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
-from PyQt6.QtCore import QSettings, QTimer, QSize, Qt
+from PyQt6.QtCore import QLockFile, QSettings, QTimer, QSize, Qt
 from PyQt6.QtGui import QIcon, QPainter, QColor, QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboBox,
                              QCheckBox, QFormLayout, QHBoxLayout,
@@ -279,18 +281,43 @@ class Panel(QWidget):
         QApplication.quit()
 
 
+def saved_address():
+    """Read the saved address from Qt's INI file without a QApplication."""
+    conf = os.path.join(os.getenv("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+                        "DayPointer/DayPointer.conf")
+    try:
+        with open(conf, encoding="utf-8") as f:
+            match = re.search(r"(?m)^address=(\S+)", f.read())
+    except OSError:
+        return ""
+    return match.group(1) if match else ""
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inspect", action="store_true", help="disable virtual input")
+    parser.add_argument("--diagnose", action="store_true", help="print hints and exit")
     args = parser.parse_args()
+    if args.diagnose:
+        diagnose(args.inspect, saved_address())
+        sys.exit(0)
+    lock_dir = os.path.join(os.getenv("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+                            "DayPointer")
+    os.makedirs(lock_dir, exist_ok=True)
+    lock = QLockFile(os.path.join(lock_dir, "daypointer.lock"))
+    if not lock.tryLock(0):
+        print("daypointer: another instance is running", file=sys.stderr)
+        sys.exit(1)
     app = QApplication([])
     panel = Panel(args.inspect)
     panel.show()
     diagnose(args.inspect, panel.store.value("address", ""))
+    status = 0
     try:
         app.exec()
     except KeyboardInterrupt:
-        pass
+        status = 130
     panel.stop()
     if panel.thread:
         panel.thread.join(2)
+    sys.exit(status)

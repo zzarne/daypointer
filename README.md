@@ -69,7 +69,8 @@ that UID can inject input during this time. Revocation does not close existing
 handles. Never run the GUI with sudo. Avoid world-writable device permissions
 and broad input group membership. Stop before locking or switching seats.
 Startup prints actionable hints on stderr (module load, ACL grant and revoke,
-Bluetooth power, pairing, OS-held connection).
+Bluetooth power, pairing, OS-held connection). --diagnose runs the same checks
+headlessly and exits.
 The app declares only mouse axes, three buttons and the listed keys. This
 limits accidental output through those devices, not what other programs with
 node access could create. BLE address selection is not cryptographic identity.
@@ -130,7 +131,8 @@ Without a tray leave the window minimized. Quit exits completely.
   not a particular pairing dialog on every desktop.
 - Preferences are in Qt's DayPointer/DayPointer user settings (normally
   ~/.config/DayPointer/DayPointer.conf). Quit before deleting to reset.
-  No autostart is installed. Run one instance at a time.
+  No autostart is installed. Run one instance at a time; a second instance
+  warns on stderr and exits.
 
 ## Review and development
 
