@@ -53,6 +53,7 @@ class Panel(QWidget):
         self.form.addRow(self.state)
         self.address = QComboBox()
         self.address.setEditable(True)
+        self.address.setMinimumContentsLength(17)
         self.address.setEditText(self.store.value("address", ""))
         self.form.addRow("Bluetooth address", self.address)
         self.row(("Bluetooth settings", self.bluetooth), ("Paired devices", self.paired))

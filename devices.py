@@ -3,6 +3,8 @@ import asyncio
 import time
 from engine import POSE, KEYS, MOUSE, decode
 
+NAME = "Daydream controller"  # Advertised name; stable across RPA rotation.
+
 
 class Output:
     def __init__(self):
@@ -40,6 +42,24 @@ class Output:
             self.keyboard.close()
 
 
+async def discover(address, timeout):
+    """Find the controller by address, then by advertised name.
+
+    The controller rotates its private advertising address, so a saved
+    address goes stale; the name is the durable identity.
+    """
+    from bleak import BleakError, BleakScanner
+    for finder, key in ((BleakScanner.find_device_by_address, address),
+                        (BleakScanner.find_device_by_name, NAME)):
+        try:
+            device = await finder(key, timeout=timeout)
+        except BleakError:
+            device = None
+        if device is not None:
+            return device
+    raise BleakError(f"Device with address {address} was not found.")
+
+
 async def receive(address, events):
     from bleak import BleakClient
 
@@ -52,7 +72,8 @@ async def receive(address, events):
     while True:
         try:
             events.put(("status", "Searching • press Home to wake"))
-            async with BleakClient(address, timeout=12) as client:
+            device = await discover(address, 12)
+            async with BleakClient(device, timeout=12) as client:
                 await client.start_notify(POSE, notify)
                 events.put(("status", "Connected • waiting for data"))
                 while client.is_connected:

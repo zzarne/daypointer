@@ -116,7 +116,7 @@ Without a tray leave the window minimized. Quit exits completely.
 
 - If searching loops, wake the controller during a scan. If already connected
   to the desktop, disconnect in the OS without forgetting it and wake again.
-  Bleak scans by address. Confirm the bond if connected without notifications.
+  Bleak scans by address, then by the advertised name. Confirm the bond if connected without notifications.
   Stop and restart after Bluetooth adapter changes.
 - Calibration accepts 40 consecutive quiet samples. A soft surface helps.
   Increase the dead zone for jitter. Very slow deliberate movement may be
