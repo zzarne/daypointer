@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DayPointer desktop controls. Input is disabled until explicitly started."""
+"""DayPointer desktop controls. Starts automatically when an address is configured."""
 import argparse
 import os
 import queue
@@ -37,7 +37,7 @@ def icon(presenting):
 
 
 class Panel(QWidget):
-    def __init__(self, inspect=False):
+    def __init__(self, inspect=False, autostart=True):
         super().__init__()
         self.setWindowTitle("DayPointer")
         self.setMinimumWidth(420)
@@ -47,6 +47,10 @@ class Panel(QWidget):
         self.testing = False
         self.mode = self.store.value("presenting", True, type=bool)
         self.saved = self.mode
+        if autostart:
+            address = self.store.value("address", "").strip().upper()
+            if MAC.fullmatch(address):
+                self.pending = (address, inspect)
         self.form = QFormLayout(self)
         self.state = QLabel("Pair in Bluetooth settings, then choose a controller.")
         self.state.setWordWrap(True)
@@ -297,6 +301,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inspect", action="store_true", help="disable virtual input")
     parser.add_argument("--diagnose", action="store_true", help="print hints and exit")
+    parser.add_argument("--no-start", action="store_true",
+                        help="wait for an explicit start even if configured")
     args = parser.parse_args()
     if args.diagnose:
         diagnose(args.inspect, saved_address())
@@ -315,8 +321,10 @@ if __name__ == "__main__":
         print("daypointer: another instance is running", file=sys.stderr)
         sys.exit(1)
     app = QApplication([])
-    panel = Panel(args.inspect)
-    panel.show()
+    autostart = not args.no_start
+    panel = Panel(args.inspect, autostart=autostart)
+    if not (autostart and QSystemTrayIcon.isSystemTrayAvailable()):
+        panel.show()
     diagnose(args.inspect, panel.store.value("address", ""))
     status = 0
     try:

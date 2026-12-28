@@ -42,7 +42,8 @@ From the extracted daypointer directory, run as your desktop user:
 4. Quit. For a first live test use the temporary permission below. Start
    without --inspect and click **Apply & start**. Test on a blank desktop,
    then focus a disposable slideshow. Settings take effect on Apply or Inspect.
-   Each launch waits for your explicit start. **Stop** ends output and retries.
+   Each launch with a saved address starts automatically and stays in the tray;
+   --no-start waits for an explicit start. **Stop** ends output and retries.
 
 ## Input privilege
 
