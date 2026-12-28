@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as home:
         panel.address.setEditText("11:22:33:44:55:66")
         panel.start(True)
         panel.poll()
-        panel.events.put(("status", "Connected"))
+        panel.events.put(("status", "connected", "Connected"))
         for i, mask in enumerate([0, 2, 0, 8]):
             panel.events.put(("sample", time.monotonic(), Sample(i, (0,0,0), (0,0), mask)))
         panel.poll()

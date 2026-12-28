@@ -138,17 +138,17 @@ async def receive(address, events):
 
     while True:
         try:
-            events.put(("status", "Searching • press Home to wake"))
+            events.put(("status", "searching", "Searching • press Home to wake"))
             device = await discover(address, 12)
             async with BleakClient(device, timeout=12) as client:
                 await client.start_notify(POSE, notify)
-                events.put(("status", "Connected • waiting for data"))
+                events.put(("status", "connected", "Connected • waiting for data"))
                 while client.is_connected:
                     await asyncio.sleep(.2)
         except Exception as exc:
-            events.put(("status", f"Retrying • {exc}"))
+            events.put(("status", "searching", f"Retrying • {exc}"))
         else:
-            events.put(("status", "Disconnected"))
+            events.put(("status", "searching", "Disconnected"))
         await asyncio.sleep(3)
 
 

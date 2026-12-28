@@ -19,12 +19,12 @@ from devices import Output, worker, diagnose, MAC
 from engine import Engine, ACTIONS, DEFAULT
 
 
-def icon(presenting):
+def icon(presenting, color):
     pic = QPixmap(QSize(64, 64))
     pic.fill(QColor("transparent"))
     p = QPainter(pic)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setBrush(QColor("#007773" if presenting else "#5b43bd"))
+    p.setBrush(QColor(color))
     p.drawEllipse(1, 1, 62, 62)
     p.setPen(QColor("white"))
     font = p.font()
@@ -44,6 +44,7 @@ class Panel(QWidget):
         self.store = QSettings("DayPointer", "DayPointer")
         self.engine = self.output = self.thread = None
         self.pending = False
+        self.conn = "idle"
         self.testing = False
         self.mode = self.store.value("presenting", True, type=bool)
         self.saved = self.mode
@@ -152,12 +153,18 @@ class Panel(QWidget):
         except (OSError, subprocess.SubprocessError) as exc:
             self.state.setText(str(exc))
 
+    def tray_color(self):
+        colors = {"idle": "#808080", "searching": "#d0a030"}
+        return colors.get(self.conn, "#007773" if self.mode else "#5b43bd")
+
     def refresh(self):
         name = "Presenter" if self.mode else "Mouse"
         target = "Mouse" if self.mode else "Presenter"
         self.switch.setText(name + "   →   Switch to " + target)
         self.change.setText("Switch to " + target)
-        self.tray.setIcon(icon(self.mode))
+        mark = icon(self.mode, self.tray_color())
+        self.tray.setIcon(mark)
+        self.setWindowIcon(mark)
         self.tray.setToolTip("DayPointer • " + name + " • " + self.state.text()[:90])
         if self.saved != self.mode:
             self.saved = self.mode
@@ -185,6 +192,7 @@ class Panel(QWidget):
 
     def connect_device(self, address, test):
         self.pending = False
+        self.conn = "searching"
         bindings = {k: b.currentText() for k, b in self.bind.items()}
         x, y = [b.isChecked() for b in self.inv]
         speed, dead = self.speed.value(), self.dead.value()
@@ -211,6 +219,7 @@ class Panel(QWidget):
 
     def stop(self):
         self.pending = False
+        self.conn = "idle"
         if self.thread:
             self.cancel.set()
         if self.output:
@@ -246,7 +255,8 @@ class Panel(QWidget):
                 raise RuntimeError(event[1])
             if event[0] == "status":
                 e.release()
-                self.state.setText(prefix + " • " + event[1])
+                self.conn = event[1]
+                self.state.setText(prefix + " • " + event[2])
                 continue
             _, stamp, sample = event
             if now - stamp > .25:
