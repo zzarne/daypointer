@@ -1,0 +1,93 @@
+import unittest
+from engine import Engine, Sample, decode, DEFAULT
+
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.log = []
+        self.e = Engine(lambda *a: self.log.append(a))
+        self.n = 0
+
+    def send(self, mask=0, gyro=(0, 0, 0), touch=(0, 0), count=1):
+        for _ in range(count):
+            self.n += 1
+            self.e.feed(Sample(self.n * 10 % 512, gyro, touch, mask), self.n / 100)
+
+    def test_wire(self):
+        # Independent concatenation, including unused pose, acceleration and status.
+        bits = '101010101' + '01110' + '01'*39
+        bits += '1'*13 + '1'+'0'*12 + '0'*12+'1'
+        bits += '11000000' + '00100001' + '10101' + '01100110'
+        s = decode(int(bits, 2).to_bytes(20, 'big'))
+        self.assertEqual((s.tick, s.buttons, s.touch), (341, 21, (192, 33)))
+        self.assertAlmostEqual(s.gyro[0], -2048/4095)
+        self.assertAlmostEqual(s.gyro[1], -4096*2048/4095)
+        self.assertAlmostEqual(s.gyro[2], 2048/4095)
+        with self.assertRaises(ValueError):
+            decode(bytes(19))
+
+    def test_slide_once(self):
+        self.send()
+        self.send(8, count=60)
+        self.send(16)
+        self.assertEqual(self.log, [('PageDown', True), ('PageDown', False),
+                                    ('PageUp', True), ('PageUp', False)])
+
+    def test_presenter(self):
+        self.send(count=42)
+        self.send(0, (0, 50, 0), count=8)
+        self.assertFalse(self.log)
+        self.send(4, (0, 50, 0), count=2)
+        self.assertEqual(self.log, [('move', (-12, 0))])
+        self.send(0, (0, 50, 0))
+        self.assertEqual(len(self.log), 1)
+
+    def test_reset(self):
+        self.send(count=42)
+        self.assertTrue(self.e.ready)
+        self.send(2, count=81)
+        self.send()
+        self.assertTrue(self.e.presenting)
+        self.assertFalse(self.e.ready)
+        self.send(count=40)
+        self.assertTrue(self.e.ready)
+
+    def test_switch_and_clutch(self):
+        self.send()
+        self.send(2)
+        self.send(count=49)
+        self.assertFalse(self.e.presenting)
+        self.send(0, (50, 0, 0))  # tick wraps from 510 to 8
+        self.send(4, (50, 0, 0), count=3)
+        self.assertEqual(self.log, [('move', (0, -12))])
+
+    def test_bias(self):
+        self.send(gyro=(30, 0, 0), count=50)
+        self.assertFalse(self.e.ready)
+        self.send(gyro=(3, 0, 0), count=40)
+        self.send(4, gyro=(3, 0, 0), count=20)
+        self.assertTrue(self.e.ready)
+        self.assertFalse(self.log)
+
+    def test_lost_packets(self):
+        self.send(1)
+        self.send()
+        self.assertFalse(self.log)
+        self.send(1)
+        self.n += 80
+        self.send(1)
+        self.assertEqual(self.log, [('Left click', True), ('Left click', False)])
+
+    def test_remap_shared(self):
+        self.e.bindings = dict(DEFAULT, App="Left click")
+        for m in [0, 1, 5, 4, 0]:
+            self.send(m)
+        self.assertEqual(self.log, [('Left click', True), ('Left click', False)])
+
+    def test_touch(self):
+        self.send()
+        self.send(4, touch=(30, 40))
+        self.send(4, touch=(32, 38))
+        self.send(4)
+        self.send(4, touch=(100, 100))
+        self.assertEqual(self.log, [('move', (6, -6))])

@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""DayPointer desktop controls. Input is disabled until explicitly started."""
+import argparse
+import os
+import queue
+import re
+import shutil
+import subprocess
+import threading
+import time
+
+from PyQt6.QtCore import QSettings, QTimer, QSize, Qt
+from PyQt6.QtGui import QIcon, QPainter, QColor, QPixmap
+from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboBox,
+                             QCheckBox, QFormLayout, QHBoxLayout,
+                             QSystemTrayIcon, QMenu, QDoubleSpinBox, QMessageBox)
+from devices import Output, worker
+from engine import Engine, ACTIONS, DEFAULT
+
+
+def icon(presenting):
+    pic = QPixmap(QSize(64, 64))
+    pic.fill(QColor("transparent"))
+    p = QPainter(pic)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setBrush(QColor("#007773" if presenting else "#5b43bd"))
+    p.drawEllipse(1, 1, 62, 62)
+    p.setPen(QColor("white"))
+    font = p.font()
+    font.setPixelSize(40)
+    font.setBold(True)
+    p.setFont(font)
+    p.drawText(0, 0, 64, 64, 132, "P" if presenting else "M")
+    p.end()
+    return QIcon(pic)
+
+
+class Panel(QWidget):
+    def __init__(self, inspect=False):
+        super().__init__()
+        self.setWindowTitle("DayPointer")
+        self.setMinimumWidth(420)
+        self.store = QSettings("DayPointer", "DayPointer")
+        self.engine = self.output = self.thread = None
+        self.pending = False
+        self.testing = False
+        self.mode = self.store.value("presenting", True, type=bool)
+        self.form = QFormLayout(self)
+        self.state = QLabel("Pair in Bluetooth settings, then choose a controller.")
+        self.state.setWordWrap(True)
+        self.state.setTextFormat(Qt.TextFormat.PlainText)
+        self.form.addRow(self.state)
+        self.address = QComboBox()
+        self.address.setEditable(True)
+        self.address.setEditText(self.store.value("address", ""))
+        self.form.addRow("Bluetooth address", self.address)
+        self.row(("Bluetooth settings", self.bluetooth), ("Paired devices", self.paired))
+        self.switch = QPushButton()
+        self.switch.clicked.connect(self.toggle)
+        self.form.addRow(self.switch)
+        self.bind = {}
+        for name, default in DEFAULT.items():
+            box = QComboBox()
+            box.addItems(ACTIONS)
+            box.setCurrentText(self.store.value(name, default))
+            self.form.addRow(name, box)
+            self.bind[name] = box
+        self.speed = self.spin("Speed (px/°)", "speed", 24, 1, 100)
+        self.dead = self.spin("Dead zone (°/s)", "dead", 1.5, 0, 12)
+        self.axis = QComboBox()
+        self.axis.addItems(["Y", "Z"])
+        self.axis.setCurrentText(self.store.value("axis", "Y"))
+        self.form.addRow("Yaw axis", self.axis)
+        self.inv = []
+        for axis in "XY":
+            box = QCheckBox("Reverse gyro " + axis)
+            box.setChecked(self.store.value(axis, False, type=bool))
+            self.inv.append(box)
+        self.form.addRow(*self.inv)
+        self.row(("Reset bindings", self.defaults), ("Recalibrate", self.reset))
+        self.raw = QLabel("No readings")
+        self.raw.setWordWrap(True)
+        self.form.addRow(self.raw)
+        buttons = [("Inspect", lambda: self.start(True))]
+        if not inspect:
+            buttons.append(("Apply && start", lambda: self.start(False)))
+        self.row(*buttons, ("Stop", self.stop), ("Quit", self.quit))
+        self.tray = QSystemTrayIcon(self)
+        self.menu = QMenu(self)
+        self.menu.addAction("Settings", self.reveal)
+        self.change = self.menu.addAction("Switch mode", self.toggle)
+        self.menu.addAction("Recalibrate", self.reset)
+        self.menu.addAction("Bluetooth settings", self.bluetooth)
+        self.menu.addAction("Stop input", self.stop)
+        self.menu.addAction("Quit", self.quit)
+        self.tray.setContextMenu(self.menu)
+        self.tray.activated.connect(self.activate)
+        self.refresh()
+        self.tray.show()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.poll)
+        self.timer.start(12)
+
+    def spin(self, label, name, default, low, high):
+        box = QDoubleSpinBox()
+        box.setRange(low, high)
+        box.setSingleStep(.5)
+        box.setValue(self.store.value(name, default, type=float))
+        self.form.addRow(label, box)
+        return box
+
+    def row(self, *items):
+        layout = QHBoxLayout()
+        for title, fn in items:
+            button = QPushButton(title)
+            button.clicked.connect(fn)
+            layout.addWidget(button)
+        self.form.addRow(layout)
+
+    def defaults(self):
+        for name, box in self.bind.items():
+            box.setCurrentText(DEFAULT[name])
+
+    def bluetooth(self):
+        options = [["systemsettings", "kcm_bluetooth"], ["gnome-control-center", "bluetooth"]]
+        if "GNOME" in os.getenv("XDG_CURRENT_DESKTOP", ""):
+            options.reverse()
+        for cmd in options + [["blueman-manager"]]:
+            if shutil.which(cmd[0]):
+                subprocess.Popen(cmd)
+                return
+        self.state.setText("Open Bluetooth settings manually or use bluetoothctl.")
+
+    def paired(self):
+        try:
+            result = subprocess.run(["bluetoothctl", "devices", "Paired"],
+                                    capture_output=True, text=True, timeout=3, check=True)
+            addresses = [line.split()[1] for line in result.stdout.splitlines()
+                         if line.startswith("Device ") and "daydream" in line.lower()]
+            self.address.clear()
+            self.address.addItems(addresses)
+            if not addresses:
+                self.state.setText("No paired Daydream by name. Paste its address manually.")
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.state.setText(str(exc))
+
+    def refresh(self):
+        name = "Presenter" if self.mode else "Mouse"
+        target = "Mouse" if self.mode else "Presenter"
+        self.switch.setText(name + "   →   Switch to " + target)
+        self.change.setText("Switch to " + target)
+        self.tray.setIcon(icon(self.mode))
+        self.tray.setToolTip("DayPointer • " + name + " • " + self.state.text()[:90])
+        self.store.setValue("presenting", self.mode)
+
+    def toggle(self):
+        self.mode = not self.mode
+        if self.engine:
+            self.engine.presenting = self.mode
+            self.engine.clear_motion()
+        self.refresh()
+
+    def reset(self):
+        if self.engine:
+            self.engine.calibrate()
+
+    def start(self, test):
+        address = self.address.currentText().strip().upper()
+        if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", address):
+            QMessageBox.warning(self, "Controller", "Choose or paste a Bluetooth MAC address.")
+            return
+        self.stop()
+        self.pending = (address, test)
+        self.state.setText("Starting…")
+
+    def connect_device(self, address, test):
+        self.pending = False
+        bindings = {k: b.currentText() for k, b in self.bind.items()}
+        x, y = [b.isChecked() for b in self.inv]
+        speed, dead = self.speed.value(), self.dead.value()
+        for k, v in dict(bindings, address=address, X=x, Y=y, speed=speed,
+                         dead=dead, axis=self.axis.currentText()).items():
+            self.store.setValue(k, v)
+        self.testing = test
+        self.action = "—"
+        if not test:
+            self.output = Output()
+        self.engine = Engine(self.send, bindings, self.mode, speed, dead,
+                             1 + self.axis.currentIndex(), x, y)
+        self.events = queue.SimpleQueue()
+        self.cancel = threading.Event()
+        self.thread = threading.Thread(target=worker, args=(address, self.events, self.cancel),
+                                       daemon=True)
+        self.thread.start()
+
+    def send(self, action, value):
+        if self.output:
+            self.output.send(action, value)
+        if value:
+            self.action = action + (" " + str(value) if action == "move" else "")
+
+    def stop(self):
+        self.pending = False
+        if self.thread:
+            self.cancel.set()
+        if self.output:
+            self.output.close()
+        self.engine = self.output = None
+        self.state.setText("Stopped")
+        self.raw.setText("No readings")
+        self.refresh()
+
+    def poll(self):
+        try:
+            if self.pending and not (self.thread and self.thread.is_alive()):
+                self.connect_device(*self.pending)
+            if self.engine:
+                self.drain()
+        except Exception as exc:
+            self.stop()
+            self.state.setText(f"Stopped • {type(exc).__name__}: {exc}")
+            self.refresh()
+            self.reveal()
+
+    def drain(self):
+        e = self.engine
+        now = time.monotonic()
+        old = self.state.text()
+        prefix = "Inspect only" if self.testing else "Live"
+        for _ in range(100):
+            try:
+                event = self.events.get_nowait()
+            except queue.Empty:
+                break
+            if event[0] == "error":
+                raise RuntimeError(event[1])
+            if event[0] == "status":
+                e.release()
+                self.state.setText(prefix + " • " + event[1])
+                continue
+            _, stamp, sample = event
+            if now - stamp > .25:
+                continue
+            e.feed(sample, stamp)
+            status = "Ready" if e.ready else "Hold still to calibrate"
+            self.state.setText(prefix + " • " + status)
+            gyro = ", ".join(f"{n:.1f}" for n in sample.gyro)
+            self.raw.setText(f"Gyro {gyro} °/s   •   Pad {sample.touch}\n"
+                             f"Buttons {sample.buttons:05b}   •   Last action {self.action}")
+        if e.last is not None and now - e.last > .35:
+            e.release()
+            self.state.setText(prefix + " • No packets • wake controller")
+        if self.mode != e.presenting or old != self.state.text():
+            self.mode = e.presenting
+            self.refresh()
+
+    def activate(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.reveal()
+
+    def reveal(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def closeEvent(self, event):
+        if self.tray.isSystemTrayAvailable():
+            event.ignore()
+            self.hide()
+        else:
+            self.quit()
+
+    def quit(self):
+        self.stop()
+        QApplication.quit()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inspect", action="store_true", help="disable virtual input")
+    args = parser.parse_args()
+    app = QApplication([])
+    panel = Panel(args.inspect)
+    panel.show()
+    app.exec()
+    panel.stop()
+    if panel.thread:
+        panel.thread.join(2)

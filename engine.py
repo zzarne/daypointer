@@ -1,0 +1,148 @@
+"""Pure packet decoder and state machine. No desktop or Bluetooth imports."""
+from collections import Counter
+from dataclasses import dataclass
+from math import trunc
+
+POSE = "00000001-1000-1000-8000-00805f9b34fb"
+# Wire bit order from least significant bit. Keep independent of UI order.
+BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +")
+DEFAULT = {"Pad": "Left click", "Home": "Mode / reset", "App": "Clutch",
+           "Volume -": "PageDown", "Volume +": "PageUp"}
+KEYS = {"PageDown": "PAGEDOWN", "PageUp": "PAGEUP", "Start": "F5",
+        "Exit": "ESC", "Blank": "B", "Space": "SPACE", "Left": "LEFT",
+        "Right": "RIGHT", "Louder": "VOLUMEUP", "Quieter": "VOLUMEDOWN"}
+MOUSE = {"Left click": "LEFT", "Right click": "RIGHT", "Middle click": "MIDDLE"}
+ACTIONS = ["Off", "Clutch", "Mode / reset", "Reset", *MOUSE, *KEYS]
+
+
+@dataclass(frozen=True)
+class Sample:
+    tick: int
+    gyro: tuple
+    touch: tuple
+    buttons: int
+
+
+def decode(data):
+    if len(data) != 20:
+        raise ValueError(f"Expected 20 bytes, received {len(data)}")
+    word = int.from_bytes(data, "big")
+
+    def field(offset, width):
+        return (word >> (160 - offset - width)) & ((1 << width) - 1)
+
+    def rate(offset):
+        raw = field(offset, 13)
+        return (raw - 8192 if raw >= 4096 else raw) * 2048 / 4095
+
+    return Sample(field(0, 9), tuple(rate(i) for i in (92, 105, 118)),
+                  (field(131, 8), field(139, 8)), field(147, 5))
+
+
+class Engine:
+    """Emit (action, pressed) or ('move', (dx, dy)). Times in seconds."""
+    def __init__(self, emit, bindings=None, presenting=True, speed=24,
+                 dead=1.5, yaw=1, invert_x=False, invert_y=False):
+        self.emit = emit
+        self.bindings = bindings or DEFAULT
+        self.presenting = presenting
+        self.speed, self.dead, self.yaw = speed, dead, yaw
+        self.sign = (1 if invert_x else -1, 1 if invert_y else -1)
+        self.down = Counter()
+        self.tick = self.last = self.hold = None
+        self.armed = False
+        self.calibrate()
+
+    def clear_motion(self):
+        self.frac = [0., 0.]
+        self.touch = (0, 0)
+        self.active = False
+
+    def calibrate(self):
+        self.bias = [0.] * 3
+        self.still = []
+        self.ready = False
+        self.clear_motion()
+
+    def release(self):
+        for action in list(self.down):
+            if action in MOUSE:
+                self.emit(action, False)
+        self.down.clear()
+        self.hold = self.last = self.tick = None
+        self.armed = False
+        self.still.clear()
+        self.clear_motion()
+
+    def button(self, action, pressed, now):
+        if action in MOUSE:
+            self.emit(action, pressed)
+        elif action in KEYS and pressed:
+            self.emit(action, True)
+            self.emit(action, False)
+        elif action == "Mode / reset":
+            if pressed:
+                self.hold = now
+            elif self.hold is not None:
+                self.presenting = not self.presenting
+                self.hold = None
+                self.clear_motion()
+        elif action == "Reset" and pressed:
+            self.calibrate()
+
+    def learn(self, gyro):
+        # Only accept a sustained, near-stationary window. Track slow bias changes.
+        if max(map(abs, gyro)) > (2 if self.ready else 4):
+            self.still.clear()
+            return
+        self.still.append(gyro)
+        if len(self.still) >= 40:
+            axes = list(zip(*self.still))
+            if all(max(a) - min(a) <= 2 for a in axes):
+                weight = .06 if self.ready else 1
+                for i, a in enumerate(axes):
+                    self.bias[i] += weight * (sum(a) / len(a) - self.bias[i])
+                self.ready = True
+            self.still.clear()
+
+    def feed(self, s, now):
+        if self.last is not None and now - self.last > .35:
+            self.release()
+        dt = 0 if self.tick is None else (s.tick - self.tick) % 512
+        self.tick, self.last = s.tick, now
+        self.learn(s.gyro)
+        # Ignore wake-up presses and buttons held across a reconnect.
+        if not self.armed:
+            self.armed = not s.buttons
+            return
+        current = Counter(self.bindings[name] for i, name in enumerate(BUTTONS)
+                          if s.buttons & (1 << i))
+        if self.hold is not None and now - self.hold >= .75:
+            self.hold = None
+            self.calibrate()
+        for action in self.down.keys() - current.keys():
+            self.button(action, False, now)
+        for action in current.keys() - self.down.keys():
+            self.button(action, True, now)
+        self.down = current
+        # Clutch temporarily reverses mode. Freeze while choosing/resetting.
+        active = self.presenting == bool(current["Clutch"])
+        if not active or current["Mode / reset"] or current["Reset"]:
+            self.clear_motion()
+            return
+        delta = [0., 0.]
+        if self.active and self.ready and 0 < dt <= 50:
+            for i, axis in enumerate((self.yaw, 0)):
+                v = s.gyro[axis] - self.bias[axis]
+                if abs(v) > self.dead:
+                    delta[i] = self.sign[i] * v * self.speed * dt / 1000
+        if s.touch != (0, 0) and self.touch != (0, 0):
+            for i in range(2):
+                delta[i] += 3 * (s.touch[i] - self.touch[i])
+        self.touch, self.active = s.touch, True
+        for i in range(2):
+            self.frac[i] += delta[i]
+            delta[i] = trunc(self.frac[i])
+            self.frac[i] -= delta[i]
+        if any(delta):
+            self.emit("move", tuple(delta))

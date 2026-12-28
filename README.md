@@ -1,0 +1,156 @@
+# DayPointer
+
+A Linux tray mouse and slide remote for the Google Daydream View controller.
+Python 3.10+, BlueZ, Qt 6 and Linux uinput. No phone, headset, account,
+downloaded app executable, background service or network endpoint required.
+Experimental. Tested with synthetic packets and mocked device output only.
+
+## First run
+
+Review the three application modules before granting input access.
+Use the distribution Python. Pick one install command.
+
+**CachyOS / Arch**
+
+```sh
+sudo pacman -S --needed bluez bluez-utils python-bleak python-evdev python-pyqt6 acl
+```
+
+**Ubuntu 24.04+** (enable Universe if needed)
+
+```sh
+sudo apt install bluez python3-bleak python3-evdev python3-pyqt6 acl
+```
+
+If Bluetooth is disabled, run `sudo systemctl enable --now bluetooth`.
+From the extracted daypointer directory, run as your desktop user:
+
+```sh
+/usr/bin/python3 -B daypointer.py --inspect
+```
+
+1. Click **Bluetooth settings** (KDE, GNOME or Blueman). Hold the round Home
+   button to wake the remote and pair in the OS. Disconnect other hosts.
+   Keep the bond. No pairing or trust changes are scripted.
+2. Click **Paired devices**. Select the address of your own controller.
+   If your alias doesn't contain Daydream, paste the address from
+   `bluetoothctl devices Paired`. Verify it before starting.
+3. Press Home to wake, release all buttons, click **Inspect**. Hold still
+   until Ready. Check the five bits from left to right with individual presses:
+   volume up, volume down, dash, circle, pad. Inspect simulates actions in the
+   window only. It also saves settings, including mode.
+4. Quit. For a first live test use the temporary permission below. Start
+   without --inspect and click **Apply & start**. Test on a blank desktop,
+   then focus a disposable slideshow. Settings take effect on Apply or Inspect.
+   Each launch waits for your explicit start. **Stop** ends output and retries.
+
+## Input privilege
+
+Inspect uses your ordinary BlueZ session and never opens uinput. For live use,
+first check whether you already have write access with `test -w /dev/uinput`.
+If needed, these commands grant your UID access to just the virtual input node.
+Run them in a **Bash** terminal. Skip setfacl if you already have access.
+
+```bash
+sudo modprobe uinput
+getfacl /dev/uinput
+sudo setfacl -m "u:$(id -un):rw" /dev/uinput
+/usr/bin/python3 -B daypointer.py
+```
+
+After **Quit**, remove the ACL entry you added (skip if it was already there):
+
+```bash
+sudo setfacl -x "u:$(id -un)" /dev/uinput
+```
+
+The grant lasts until removed or the node is recreated. Any process under
+that UID can inject input during this time. Revocation does not close existing
+handles. Never run the GUI with sudo. Avoid world-writable device permissions
+and broad input group membership. Stop before locking or switching seats.
+The app declares only mouse axes, three buttons and the listed keys. This
+limits accidental output through those devices, not what other programs with
+node access could create. BLE address selection is not cryptographic identity.
+
+**Optional persistent setup for a personal system with systemd-logind.**
+After removing the temporary ACL, put the following single line in a new
+`/etc/udev/rules.d/70-daypointer.rules` as root. Do not overwrite another rule.
+
+```udev
+SUBSYSTEM=="misc", KERNEL=="uinput", TAG+="uaccess"
+```
+
+If uinput does not load on boot, add a file
+`/etc/modules-load.d/daypointer.conf` containing just `uinput`.
+Reboot and check `getfacl /dev/uinput`. This extends access to active local
+seat users, including other people who log in. Prefer temporary access on
+shared hosts. To undo, remove only the files you added and reboot.
+
+## Controls
+
+| Input | Default |
+| --- | --- |
+| Home tap | Switch between Presenter (teal P) and Mouse (purple M) |
+| Hold Home 0.75 s | Freeze and relearn gyro bias. Hold still until Ready |
+| App (dash) | Hold to point in Presenter, hold to freeze in Mouse |
+| Pad press | Left button, including hold and drag |
+| Pad swipe | Fine movement while pointing |
+| Volume + / − | Previous / next slide (PageUp / PageDown) |
+
+Presenter starts with movement off. Clicks and slide controls stay live.
+In Mouse mode, hold App, reposition your hand and release to resume.
+Movement is relative like a mouse. There is no absolute screen orientation,
+laser overlay or cursor warp. The presenter application must show the cursor.
+Select another yaw axis if sideways rotation does little while rolling moves
+the pointer. Reverse X or Y as needed. Speed is before desktop acceleration.
+
+Each physical control can take any listed action, including right/middle click,
+F5, Escape, B, arrows, Space, volume, clutch, reset or Off. Keyboard actions
+fire once per press, mouse actions support holding. Mode / reset combines a
+short and a long press. Try mapping Volume + to right click for desktop use.
+The tray mode switch is available even if Home is remapped. Close hides the
+window when a tray is available. GNOME may require AppIndicator support.
+Without a tray leave the window minimized. Quit exits completely.
+
+## Troubleshooting
+
+- If searching loops, wake the controller during a scan. If already connected
+  to the desktop, disconnect in the OS without forgetting it and wake again.
+  Bleak scans by address. Confirm the bond if connected without notifications.
+  Stop and restart after Bluetooth adapter changes.
+- Calibration accepts 40 consecutive quiet samples. A soft surface helps.
+  Increase the dead zone for jitter. Very slow deliberate movement may be
+  learned as bias. A gap over 350 ms releases held buttons. Reconnect starts
+  disarmed until every button is up. Hold Home again if drift returns.
+- If the cursor works but keys don't, verify window focus and check desktop
+  input policies. No Xwayland injection is used. Physical behavior depends
+  on the compositor and kernel. The tray shortcut opens system settings,
+  not a particular pairing dialog on every desktop.
+- Preferences are in Qt's DayPointer/DayPointer user settings (normally
+  ~/.config/DayPointer/DayPointer.conf). Quit before deleting to reset.
+  No autostart is installed. Run one instance at a time.
+
+## Review and development
+
+- engine.py implements the packet format, calibration, gating and bindings.
+  See [Paprika protocol notes](https://github.com/nullstalgia/daydream-catcher/blob/main/Writeups/Reference%20-%20Daydream%20%28Paprika%29.md).
+  The decoder reads timestamp, angular rates, touch and buttons from 20 bytes.
+  No firmware writes. Sensor orientation fields are intentionally unused.
+- devices.py subscribes via Bleak and emits evdev events. daypointer.py
+  handles UI, saved preferences, timeout handling and fixed OS shortcuts.
+  No controller or settings values are executed as shell commands.
+- Run `python3 -m unittest -v` without dependencies. With the desktop
+  dependencies run `python3 smoke.py` for an offscreen, device-free test.
+  Headless Qt can warn about a missing tray. Neither test requires privileges.
+- Optional environment isolation with distro packages:
+  `/usr/bin/python3 -m venv --system-site-packages ../daypointer-env`
+  then `../daypointer-env/bin/python daypointer.py --inspect`.
+  Ubuntu may need python3-venv. A venv or pyenv selects dependencies and
+  does not sandbox them. A separate pyenv interpreter needs compatible
+  PyQt6, bleak and evdev installed for that interpreter.
+- For a network-isolation check on hosts allowing unprivileged user
+  namespaces, try `unshare --user --map-current-user --net /usr/bin/python3 daypointer.py --inspect`.
+  Desktop sockets/BlueZ still need to work. Skip this if blocked by policy.
+  This does not isolate system D-Bus or virtual input. Docker and bwrap would
+  need explicit desktop, BlueZ and device access for live use. No privileged
+  container or untested sandbox profile is required or provided.
