@@ -155,7 +155,7 @@ class Panel(QWidget):
             self.state.setText(str(exc))
 
     def tray_color(self):
-        colors = {"idle": "#808080", "searching": "#d0a030"}
+        colors = {"idle": "#808080", "searching": "#d0a030", "held": "#c0392b"}
         return colors.get(self.conn, "#007773" if self.mode else "#5b43bd")
 
     def refresh(self):

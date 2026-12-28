@@ -102,7 +102,8 @@ shared hosts. To undo, remove only the files you added and reboot.
 | Volume + / − | Previous / next slide (PageUp / PageDown) |
 
 The tray icon letter shows the mode (P/M); its color shows state: gray idle,
-amber searching, teal/purple connected. The settings window uses the same icon.
+amber searching, red while the OS holds the controller, teal/purple connected.
+The settings window uses the same icon.
 
 Presenter starts with movement off. Clicks and slide controls stay live.
 In Mouse mode, hold App, reposition your hand and release to resume.

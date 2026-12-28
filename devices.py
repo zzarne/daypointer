@@ -138,6 +138,11 @@ async def receive(address, events):
 
     while True:
         try:
+            if await _held(address):
+                events.put(("status", "held",
+                            "OS holds the controller • disconnect in Bluetooth settings"))
+                await asyncio.sleep(3)
+                continue
             events.put(("status", "searching", "Searching • press Home to wake"))
             device = await discover(address, 12)
             async with BleakClient(device, timeout=12) as client:
