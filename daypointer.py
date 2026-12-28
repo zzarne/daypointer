@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Arne Zellentin
+# SPDX-License-Identifier: GPL-3.0-only
 """DayPointer desktop controls. Starts automatically when an address is configured."""
 import argparse
 import os

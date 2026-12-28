@@ -165,3 +165,44 @@ Without a tray leave the window minimized. Quit exits completely.
   This does not isolate system D-Bus or virtual input. Docker and bwrap would
   need explicit desktop, BlueZ and device access for live use. No privileged
   container or untested sandbox profile is required or provided.
+
+## Origins
+
+DayPointer started as an attempt to give an old Google Daydream
+controller a second life as a Linux air mouse and presentation
+remote.
+
+The goal was to create a small, auditable, open-source alternative
+that works with modern Linux desktops, including Wayland.
+
+The initial implementation was generated with assistance from
+OpenAI's ChatGPT and subsequently modified, tested and refined
+on real hardware by the project maintainer.
+
+## Acknowledgements
+
+Special thanks to:
+
+- [nullstalgia/daydream-catcher](https://github.com/nullstalgia/daydream-catcher)
+  for the detailed reverse engineering and documentation of the
+  Daydream controller's Bluetooth protocol.
+- [mrdoob/daydream-controller.js](https://github.com/mrdoob/daydream-controller.js)
+  for pioneering work on accessing the Daydream controller
+  through Bluetooth LE.
+- [kaminoer/Dream-Mouse](https://github.com/kaminoer/Dream-Mouse)
+  for demonstrating the potential of repurposing VR controllers
+  as everyday input devices.
+
+DayPointer is built using Python, Bleak, python-evdev and PyQt6.
+
+## Disclaimer
+
+DayPointer is an independent community project and is not
+affiliated with or endorsed by Google.
+
+## License
+
+Copyright (c) 2026 Arne Zellentin
+
+DayPointer is distributed under the GNU General Public License
+version 3.0. See [LICENSE](LICENSE) for details.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Arne Zellentin
+# SPDX-License-Identifier: GPL-3.0-only
 """Pure packet decoder and state machine. No desktop or Bluetooth imports."""
 from collections import Counter
 from dataclasses import dataclass

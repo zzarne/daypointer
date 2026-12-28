@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Arne Zellentin
+# SPDX-License-Identifier: GPL-3.0-only
 import unittest
 from engine import Engine, Sample, decode, DEFAULT
 
