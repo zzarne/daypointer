@@ -5,6 +5,7 @@ import os
 import queue
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -332,6 +333,15 @@ if __name__ == "__main__":
         sys.exit(1)
     app = QApplication([])
     autostart = not args.no_start
+    # SIGINT via quit() rather than KeyboardInterrupt: an exception raised
+    # inside a C++-invoked slot aborts instead of unwinding app.exec().
+    interrupted = []
+
+    def on_sigint(*_):
+        interrupted.append(True)
+        app.quit()
+
+    signal.signal(signal.SIGINT, on_sigint)
     panel = Panel(args.inspect, autostart=autostart)
     if not (autostart and QSystemTrayIcon.isSystemTrayAvailable()):
         panel.show()
@@ -344,4 +354,4 @@ if __name__ == "__main__":
     panel.stop()
     if panel.thread:
         panel.thread.join(2)
-    sys.exit(status)
+    sys.exit(130 if interrupted else status)
