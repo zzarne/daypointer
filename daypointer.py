@@ -287,7 +287,10 @@ if __name__ == "__main__":
     app = QApplication([])
     panel = Panel(args.inspect)
     panel.show()
-    app.exec()
+    try:
+        app.exec()
+    except KeyboardInterrupt:
+        pass
     panel.stop()
     if panel.thread:
         panel.thread.join(2)
