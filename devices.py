@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
-from engine import POSE, KEYS, MOUSE, decode
+from engine import POSE, BATTERY, KEYS, MOUSE, decode
 
 NAME = "Daydream controller"  # Advertised name; stable across RPA rotation.
 MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
@@ -129,6 +129,24 @@ async def discover(address, timeout):
     raise BleakError(f"Device with address {address} was not found{held}")
 
 
+async def battery_report(client, events):
+    """Read, then subscribe to, the standard Battery Level characteristic."""
+    def report(_, data):
+        try:
+            events.put(("battery", int(data[0])))
+        except (ValueError, IndexError):
+            pass
+
+    try:
+        events.put(("battery", int((await client.read_gatt_char(BATTERY))[0])))
+    except Exception:
+        pass
+    try:
+        await client.start_notify(BATTERY, report)
+    except Exception:
+        pass
+
+
 async def receive(address, events):
     from bleak import BleakClient
 
@@ -150,6 +168,7 @@ async def receive(address, events):
             async with BleakClient(device, timeout=12) as client:
                 await client.start_notify(POSE, notify)
                 events.put(("status", "connected", "Connected • waiting for data"))
+                await battery_report(client, events)
                 while client.is_connected:
                     await asyncio.sleep(.2)
         except Exception as exc:

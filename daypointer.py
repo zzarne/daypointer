@@ -21,8 +21,10 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboB
 from devices import Output, worker, diagnose, MAC
 from engine import Engine, ACTIONS, DEFAULT
 
+LOW = 20  # battery percent at which the tray icon shows a low badge
 
-def icon(presenting, color):
+
+def icon(presenting, color, battery=None):
     pic = QPixmap(QSize(64, 64))
     pic.fill(QColor("transparent"))
     p = QPainter(pic)
@@ -35,6 +37,11 @@ def icon(presenting, color):
     font.setBold(True)
     p.setFont(font)
     p.drawText(0, 0, 64, 64, 132, "P" if presenting else "M")
+    if battery is not None and battery <= LOW:
+        p.setBrush(QColor("#c0392b"))
+        p.drawRoundedRect(37, 40, 20, 13, 3, 3)
+        p.setBrush(QColor("white"))
+        p.drawRect(58, 43, 3, 7)
     p.end()
     return QIcon(pic)
 
@@ -48,6 +55,8 @@ class Panel(QWidget):
         self.engine = self.output = self.thread = None
         self.pending = False
         self.conn = "idle"
+        self.battery = None
+        self.last_sample = None
         self.testing = False
         self.mode = self.store.value("presenting", True, type=bool)
         self.saved = self.mode
@@ -176,13 +185,26 @@ class Panel(QWidget):
         target = "Mouse" if self.mode else "Presenter"
         self.switch.setText(name + "   →   Switch to " + target)
         self.change.setText("Switch to " + target)
-        mark = icon(self.mode, self.tray_color())
+        mark = icon(self.mode, self.tray_color(), self.battery)
         self.tray.setIcon(mark)
         self.setWindowIcon(mark)
-        self.tray.setToolTip("DayPointer • " + name + " • " + self.state.text()[:90])
+        tip = "DayPointer • " + name + " • " + self.state.text()[:90]
+        if self.battery is not None:
+            tip += f" • Battery {self.battery}%"
+        self.tray.setToolTip(tip)
         if self.saved != self.mode:
             self.saved = self.mode
             self.store.setValue("presenting", self.mode)
+
+    def redraw(self):
+        s = self.last_sample
+        if s is None:
+            self.raw.setText("No readings")
+            return
+        gyro = ", ".join(f"{n:.1f}" for n in s.gyro)
+        batt = f"   •   Battery {self.battery}%" if self.battery is not None else ""
+        self.raw.setText(f"Gyro {gyro} °/s   •   Pad {s.touch}\n"
+                         f"Buttons {s.buttons:05b}   •   Last action {self.action}{batt}")
 
     def toggle(self):
         self.mode = not self.mode
@@ -254,8 +276,9 @@ class Panel(QWidget):
         if self.output:
             self.output.close()
         self.engine = self.output = None
+        self.battery = self.last_sample = None
         self.state.setText("Stopped")
-        self.raw.setText("No readings")
+        self.redraw()
         self.refresh()
 
     def poll(self):
@@ -287,6 +310,11 @@ class Panel(QWidget):
                 self.conn = event[1]
                 self.state.setText(prefix + " • " + event[2])
                 continue
+            if event[0] == "battery":
+                self.battery = event[1]
+                self.redraw()
+                self.refresh()
+                continue
             _, stamp, sample = event
             if now - stamp > .25:
                 continue
@@ -298,9 +326,8 @@ class Panel(QWidget):
                 if sig != self.bias_sig:
                     self.bias_sig = sig
                     self.store.setValue("bias", sig)
-            gyro = ", ".join(f"{n:.1f}" for n in sample.gyro)
-            self.raw.setText(f"Gyro {gyro} °/s   •   Pad {sample.touch}\n"
-                             f"Buttons {sample.buttons:05b}   •   Last action {self.action}")
+            self.last_sample = sample
+            self.redraw()
         if e.last is not None and now - e.last > .35:
             e.release()
             self.state.setText(prefix + " • No packets • wake controller")

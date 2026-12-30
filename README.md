@@ -104,7 +104,9 @@ shared hosts. To undo, remove only the files you added and reboot.
 
 The tray icon letter shows the mode (P/M); its color shows state: gray idle,
 amber searching, red while the OS holds the controller, blue calibrating,
-teal/purple connected. The settings window uses the same icon.
+teal/purple connected. The settings window uses the same icon. Battery level
+(BLE 0x2A19) shows in the readings line and tooltip; at 20% or below the icon
+gets a red battery badge.
 
 Presenter starts with movement off. Clicks and slide controls stay live.
 In Mouse mode, hold App, reposition your hand and release to resume.

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from math import trunc
 
 POSE = "00000001-1000-1000-8000-00805f9b34fb"
+BATTERY = "00002a19-0000-1000-8000-00805f9b34fb"  # standard Battery Level, %
 # Wire bit order from least significant bit. Keep independent of UI order.
 BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +")
 DEFAULT = {"Pad": "Left click", "Home": "Mode / reset", "App": "Clutch",
