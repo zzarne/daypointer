@@ -846,6 +846,8 @@ if __name__ == "__main__":
     parser.add_argument("--diagnose", action="store_true", help="print hints and exit")
     parser.add_argument("--no-start", action="store_true",
                         help="wait for an explicit start even if configured")
+    parser.add_argument("--open", action="store_true",
+                        help="show the settings window at start")
     parser.add_argument("--debug", action="store_true",
                         help="print every uevent written, one per line")
     args = parser.parse_args()
@@ -877,7 +879,7 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGINT, on_sigint)
     panel = Panel(args.inspect, autostart=autostart, debug=args.debug)
-    if not (autostart and QSystemTrayIcon.isSystemTrayAvailable()):
+    if args.open or not (autostart and QSystemTrayIcon.isSystemTrayAvailable()):
         panel.show()
     diagnose(args.inspect, panel.store.value("address", ""))
     status = 0

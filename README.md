@@ -46,7 +46,7 @@ From the extracted daypointer directory, run as your desktop user:
    then focus a disposable slideshow. Settings take effect immediately;
    only address changes need a restart.
    Each launch with a saved address starts automatically and stays in the tray;
-   --no-start waits for an explicit start.
+   --no-start waits for an explicit start, --open shows the settings window.
 
 ## Input privilege
 
