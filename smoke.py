@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as home:
         assert panel.tabs.currentIndex() == 1
         panel.cycle_profile()
         assert panel.profile == "Mouse" and not panel.engine.clutch_gyro
-        assert panel.action == "PageDown"
+        assert panel.action == "KEY_PAGEDOWN (next slide)"
         panel.speed.setValue(30)
         panel.bind["Pad"].setCurrentText("Right click")
         assert panel.engine.speed == 30
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as home:
         output.assert_not_called()
     with patch("evdev.UInput") as ui:
         out = Output()
-        out.send("PageDown", True)
+        out.send("KEY_PAGEDOWN (next slide)", True)
         out.keyboard.write.assert_called_with(e.EV_KEY, e.KEY_PAGEDOWN, 1)
         out.send("move", (12, -9))
         out.pointer.write.assert_called_with(e.EV_REL, e.REL_Y, -9)
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as home:
     conf = os.path.join(home, "DayPointer", "DayPointer.conf")
     with open(conf, encoding="utf-8") as f:
         text = f.read()
-    assert 'config_version=1' in text and 'profile_order="Mouse,Presenter"' in text
+    assert 'config_version=2' in text and 'profile_order="Mouse,Presenter"' in text
     assert "[Presenter]" in text and "clutch_gyro=true" in text
     del panel
     print("Qt, simulated notifications, bindings and mocked uinput OK")

@@ -11,10 +11,20 @@ BATTERY = "00002a19-0000-1000-8000-00805f9b34fb"  # standard Battery Level, %
 BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +")
 CYCLE = "Cycle profiles / reset"
 DEFAULT = {"Pad": "Left click", "Home": CYCLE, "App": "Clutch",
-           "Volume -": "PageDown", "Volume +": "PageUp"}
-KEYS = {"PageDown": "PAGEDOWN", "PageUp": "PAGEUP", "Start": "F5",
-        "Exit": "ESC", "Blank": "B", "Space": "SPACE", "Left": "LEFT",
-        "Right": "RIGHT", "Louder": "VOLUMEUP", "Quieter": "VOLUMEDOWN"}
+           "Volume -": "KEY_PAGEDOWN (next slide)",
+           "Volume +": "KEY_PAGEUP (previous slide)"}
+KEYS = {"KEY_PAGEDOWN (next slide)": "PAGEDOWN",
+        "KEY_PAGEUP (previous slide)": "PAGEUP",
+        "KEY_F5 (start slide show)": "F5",
+        "KEY_ESC (end slide show)": "ESC",
+        "KEY_B (blank screen)": "B",
+        "KEY_SPACE": "SPACE",
+        "KEY_LEFT": "LEFT",
+        "KEY_RIGHT": "RIGHT",
+        "KEY_UP": "UP",
+        "KEY_DOWN": "DOWN",
+        "KEY_VOLUMEUP (volume +)": "VOLUMEUP",
+        "KEY_VOLUMEDOWN (volume -)": "VOLUMEDOWN"}
 MOUSE = {"Left click": "LEFT", "Right click": "RIGHT", "Middle click": "MIDDLE"}
 ACTIONS = ["Off", "Clutch", CYCLE, "Reset", *MOUSE, *KEYS]
 

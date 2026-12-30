@@ -24,7 +24,7 @@ from devices import Output, worker, diagnose, MAC
 from engine import Engine, ACTIONS, DEFAULT, MOUSE
 
 LOW = 20  # battery percent at which the tray icon shows a low badge
-CONFIG_VERSION = 1  # ini without this exact version is refused and reseeded
+CONFIG_VERSION = 2  # ini without this exact version is refused and reseeded
 SHORT = {"held": "OS holds", "searching": "Searching", "connected": "Connected"}
 
 

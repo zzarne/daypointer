@@ -102,7 +102,7 @@ shared hosts. To undo, remove only the files you added and reboot.
 | App (dash) | Clutch: with Clutch gyro on, hold to point; with it off, hold to freeze |
 | Pad press | Left button, including hold and drag |
 | Pad swipe | Fine movement; live unless gated by Clutch gyro / Clutch pad swipe |
-| Volume + / − | Previous / next slide (PageUp / PageDown) |
+| Volume + / − | Previous / next slide (KEY_PAGEUP / KEY_PAGEDOWN) |
 
 The tray icon letter shows the current profile's first letter; its color shows
 state: gray idle, amber searching, red while the OS holds the controller, blue
@@ -119,8 +119,10 @@ laser overlay or cursor warp. The presenter application must show the cursor.
 Select another yaw axis if sideways rotation does little while rolling moves
 the pointer. Reverse X or Y as needed. Speed is before desktop acceleration.
 
-Each physical control can take any listed action, including right/middle click,
-F5, Escape, B, arrows, Space, volume, clutch, reset or Off. Keyboard actions
+Each physical control can take any listed action: internal ones (Off = no
+action, Clutch, cycle/reset, mouse clicks) and `KEY_*` symbols naming what
+the kernel actually receives, with the intent in brackets where it helps
+(slide show, blank screen, volume). Keyboard actions
 fire once per press, mouse actions support holding. Cycle profiles / reset
 combines a short and a long press. Try mapping Volume + to right click for
 desktop use. Pad swipe moves with Clutch gyro without holding App; check

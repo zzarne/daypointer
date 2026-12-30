@@ -32,8 +32,10 @@ class Tests(unittest.TestCase):
         self.send()
         self.send(8, count=60)
         self.send(16)
-        self.assertEqual(self.log, [('PageDown', True), ('PageDown', False),
-                                    ('PageUp', True), ('PageUp', False)])
+        self.assertEqual(self.log, [('KEY_PAGEDOWN (next slide)', True),
+                                    ('KEY_PAGEDOWN (next slide)', False),
+                                    ('KEY_PAGEUP (previous slide)', True),
+                                    ('KEY_PAGEUP (previous slide)', False)])
 
     def test_presenter(self):
         self.e = Engine(lambda *a: self.log.append(a), clutch_gyro=True)
