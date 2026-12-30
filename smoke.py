@@ -20,6 +20,11 @@ with tempfile.TemporaryDirectory() as home:
     panel = Panel(True)
     panel.show()
     app.processEvents()
+    panel.activate(panel.tray.ActivationReason.Trigger)
+    assert not panel.isVisible()
+    panel.activate(panel.tray.ActivationReason.Trigger)
+    assert panel.isVisible()
+    app.processEvents()
     assert panel.combo_masks() == ["010010", "011001"]
     assert "Mouse/010010" in panel.store.allKeys()  # stray joined the profiles
     with patch("daypointer.worker"), patch("daypointer.Output") as output:

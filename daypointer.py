@@ -916,7 +916,9 @@ class Panel(QWidget):
 
     def activate(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            self.reveal()
+            # Toggle: close the settings again when a tray click happens
+            # while they are open.
+            self.hide() if self.isVisible() else self.reveal()
 
     def reveal(self):
         self.showNormal()

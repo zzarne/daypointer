@@ -146,7 +146,7 @@ the virtual Upside, are rejected with a hint. Among overlapping combos the most 
 individual bindings of the buttons its mask covers; a member pressed early,
 before any combo matches, still fires its individual binding first.
 The tab row and the tray's **Next profile** action switch profiles even if
-Home is remapped. Close hides the window when a tray is available. GNOME may
+Home is remapped. A tray click toggles the settings window; Close hides it when a tray is available. GNOME may
 require AppIndicator support. Without a tray leave the window minimized.
 Quit exits completely.
 
