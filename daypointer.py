@@ -169,6 +169,11 @@ class Panel(QWidget):
             self.address.addItems(addresses)
             if not addresses:
                 self.state.setText("No paired Daydream by name. Paste its address manually.")
+            elif len(addresses) == 1:
+                self.address.setCurrentText(addresses[0])
+                self.state.setText("Paired Daydream: " + addresses[0])
+            else:
+                self.state.setText("Paired Daydream: " + ", ".join(addresses))
         except (OSError, subprocess.SubprocessError) as exc:
             self.state.setText(str(exc))
 
