@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 with tempfile.TemporaryDirectory() as home:
     os.environ.update(QT_QPA_PLATFORM="offscreen", XDG_CONFIG_HOME=home, HOME=home)
-    from daypointer import QApplication, Panel, QMessageBox
+    from daypointer import QApplication, Panel, QMessageBox, ComboDialog
     from devices import Output
     from engine import Sample
     from evdev import ecodes as e
@@ -46,6 +46,37 @@ with tempfile.TemporaryDirectory() as home:
         panel.apply_profile("Presenter")
         assert not panel.engine.combos
         panel.apply_profile("Mouse")
+        # Combo recording: live names, lock, release-to-finish, duplicate
+        # and single-button rejection (Upside alone excepted).
+        dialog = ComboDialog(panel)
+        dialog.timer.stop()
+        panel.engine.buttons = 0b010001
+        dialog.tick()
+        assert dialog.started and "Vol+ + Pad" in dialog.live.text()
+        dialog.lock_in()
+        assert dialog.result_mask == 0b010001 and not dialog.cancelled
+        assert "Locked: Vol+ + Pad" in dialog.hint.text()
+        panel.engine.buttons = 0
+        dialog.tick()  # release finishes without an OK click
+        panel.store.setValue("Mouse/010001", "Off")
+        dialog2 = ComboDialog(panel)
+        dialog2.timer.stop()
+        panel.engine.buttons = 0b010001
+        dialog2.tick()
+        dialog2.lock_in()
+        assert dialog2.cancelled and "already defined" in dialog2.hint.text()
+        dialog3 = ComboDialog(panel)
+        dialog3.timer.stop()
+        panel.engine.buttons = 1 << 2  # App alone
+        dialog3.tick()
+        dialog3.lock_in()
+        assert dialog3.cancelled and "bindings" in dialog3.hint.text()
+        dialog4 = ComboDialog(panel)
+        dialog4.timer.stop()
+        panel.engine.buttons = 1 << 5  # virtual Upside alone
+        dialog4.tick()
+        dialog4.lock_in()
+        assert dialog4.result_mask == 1 << 5 and not dialog4.cancelled
         app.processEvents()  # deferred minimum updates land
         panel.resize(panel.width(), panel.minimumSize().height() - 40)
         assert panel.height() >= panel.minimumSize().height()

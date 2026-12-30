@@ -102,23 +102,37 @@ def tool_icon(kind):
 
 
 class ComboDialog(QDialog):
-    """Records every button bit pressed during a two-second window.
+    """Records a combination and closes itself when the keys are released.
 
-    The window opens with the first non-zero mask; Cancel aborts recording.
+    The two-second recording starts with the first press; the detected names
+    are shown live. When the clock expires the combination locks, its names
+    are shown, and releasing the keys finishes the dialog without an OK
+    click.
+    Masks already defined, and single buttons except the virtual Upside, are
+    rejected with a hint. Cancel aborts.
     """
 
     def __init__(self, panel, parent=None):
         super().__init__(parent)
         self.panel = panel
         self.acc = 0
-        self.seen = 0
         self.started = False
+        self.locked = False
         self.cancelled = False
         self.result_mask = 0
+        self.setWindowTitle("Add combo")
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Press the combination members within two\n"
-                                "seconds (first press opens the window).\n"
-                                "Virtual Upside counts."))
+        self.hint = QLabel("Press the members within two seconds — the first "
+                           "press starts the clock and detected names are "
+                           "shown live. The combination locks when the clock "
+                           "expires; release the keys to finish. Virtual "
+                           "Upside counts. Masks already defined, and single "
+                           "buttons except Upside, are rejected.")
+        self.hint.setWordWrap(True)
+        layout.addWidget(self.hint)
+        self.live = QLabel()
+        self.live.setWordWrap(True)
+        layout.addWidget(self.live)
         row = QHBoxLayout()
         row.addStretch()
         cancel = QPushButton("Cancel")
@@ -131,23 +145,41 @@ class ComboDialog(QDialog):
 
     def tick(self):
         mask = self.panel.engine.buttons if self.panel.engine else 0
-        if not mask:
-            return
-        if not self.started:
-            self.started = True
-            QTimer.singleShot(2000, self.finish)
-        self.acc |= mask
-        self.seen += 1
+        self.live.setText("Detected: " + (" + ".join(self.panel.button_names(mask))
+                                          or "none"))
+        if not self.locked:
+            if not mask:
+                return
+            if not self.started:
+                self.started = True
+                QTimer.singleShot(2000, self.lock_in)
+            self.acc |= mask
+        elif not mask:
+            self.accept()  # keys released after the lock
+
+    def lock_in(self):
+        self.locked = True
+        mask = self.acc if self.started else 0
+        self.result_mask = mask
+        existing = {int(k, 2) for k in self.panel.combo_keys(self.panel.profile)}
+        upside = 1 << (len(BUTTONS) - 1)
+        if mask in existing:
+            self.cancelled = True
+            self.hint.setText(self.panel.combo_label(f"{mask:0{len(BUTTONS)}b}")
+                              + " already defined.\nRelease the keys to close.")
+        elif bin(mask).count("1") == 1 and mask != upside:
+            self.cancelled = True
+            self.hint.setText("Single buttons except virtual Upside are\n"
+                              "set in the bindings above.\nRelease to close.")
+        else:
+            self.hint.setText("Locked: " + (" + ".join(self.panel.button_names(mask))
+                                            or "none")
+                              + "\nRelease the keys to finish.")
 
     def cancel(self):
         self.timer.stop()
         self.cancelled = True
         self.reject()
-
-    def finish(self):
-        self.timer.stop()
-        self.result_mask = self.acc if self.seen else 0
-        self.accept()
 
 class Panel(QWidget):
     def __init__(self, inspect=False, autostart=True, debug=False):
@@ -386,12 +418,20 @@ class Panel(QWidget):
             menu.addAction("Delete", lambda: self.delete_profile(name))
         menu.exec(self.tabs.mapToGlobal(pos))
 
+    def button_names(self, mask):
+        """Member names for a mask, MSB-first and abbreviated to fit."""
+        return [("Vol" + BUTTONS[i][len("Volume "):]
+                 if BUTTONS[i].startswith("Volume ") else BUTTONS[i])
+                for i in range(len(BUTTONS) - 1, -1, -1) if mask & (1 << i)]
+
     def combo_label(self, key):
-        mask = int(key, 2)
-        names = [("Vol" + BUTTONS[i][len("Volume "):]
-                  if BUTTONS[i].startswith("Volume ") else BUTTONS[i])
-                 for i in range(len(BUTTONS) - 1, -1, -1) if mask & (1 << i)]
-        return f"{key} ({' + '.join(names)})"
+        return f"{key} ({' + '.join(self.button_names(int(key, 2)))})"
+
+    def refresh_add_combo(self):
+        connected = self.conn == "connected"
+        self.add_combo_btn.setText("Add combo" if connected
+                                   else "Add combo (connect first)")
+        self.add_combo_btn.setEnabled(connected)
 
     def refresh_combo_rows(self):
         olds = []
@@ -426,9 +466,10 @@ class Panel(QWidget):
             row.addWidget(box)
             row.addWidget(minus)
             self.combos_layout.addLayout(row)
-        add = QPushButton("Add combo")
-        add.clicked.connect(self.add_combo)
-        self.combos_layout.addWidget(add)
+        self.add_combo_btn = QPushButton()
+        self.add_combo_btn.clicked.connect(self.add_combo)
+        self.combos_layout.addWidget(self.add_combo_btn)
+        self.refresh_add_combo()
         # Wayland: no min-size contract; Qt's own enforcement of the raised
         # minimum races the stale configure and gets snapped back. Update the
         # minimum on the next turn (the cached hint lags the fresh rows);
@@ -659,6 +700,7 @@ class Panel(QWidget):
         if self.run:
             self.run.setText("Stop" if running else "Start")
             self.run.setToolTip("Stop input" if running else "Start input")
+        self.refresh_add_combo()
         letter = self.profile[0].upper()
         self.tabs.setCurrentIndex(self.profiles.index(self.profile))
         mark = icon(letter, self.tray_color(), self.battery)
@@ -712,6 +754,7 @@ class Panel(QWidget):
     def connect_device(self, address, test):
         self.pending = False
         self.conn = "searching"
+        self.refresh()
         self.save_bindings()
         gyro = self.clutch_gyro.isChecked()
         pc = self.pad_clutch.isChecked()
@@ -796,6 +839,7 @@ class Panel(QWidget):
                 self.conn = event[1]
                 detail = event[2].split(" • ", 1)[1] if " • " in event[2] else ""
                 self.set_status(prefix, SHORT.get(event[1], event[1]), detail)
+                self.refresh()  # conn changed: tray colour, add-combo gate
                 continue
             if event[0] == "battery":
                 self.battery = event[1]

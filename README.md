@@ -133,10 +133,13 @@ desktop use. Pad swipe moves with Clutch gyro without holding App; check
 the button string from the readings, MSB-first (Upside…Pad): `010001=Right
 click` fires Right click while Volume + and Pad are held — state-based, no
 timeout. Recorded combos appear as rows in the nested **Combos (n)** group
-(mask plus member names, action combo, − delete); **Add combo** there records
-every button bit pressed during a two-second window that opens with the
-first button press (virtual Upside counts; Cancel aborts) and stores the row
-with action Off. Among overlapping combos the most specific
+(mask plus member names, action combo, − delete); **Add combo** there
+(needs a connection) records every button bit pressed during a two-second
+recording that starts with the first button press (virtual Upside counts;
+the detected names are shown live), locks when the clock expires, shows the
+locked names and stores the row with action Off once the keys are released
+— no OK click; Cancel aborts. Masks already defined, and single buttons except
+the virtual Upside, are rejected with a hint. Among overlapping combos the most specific
 (largest popcount, ties in config order) wins alone and suppresses the
 individual bindings of the buttons its mask covers; a member pressed early,
 before any combo matches, still fires its individual binding first.
