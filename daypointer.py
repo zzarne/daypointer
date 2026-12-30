@@ -394,33 +394,47 @@ class Panel(QWidget):
         return f"{key} ({' + '.join(names)})"
 
     def refresh_combo_rows(self):
+        olds = []
         while self.combos_layout.count():
-            item = self.combos_layout.takeAt(0)
-            old = item.widget() or item.layout()
-            old.setParent(None)
-            sip.delete(old)  # synchronous: deleteLater left stale rows painted
+            olds.append(self.combos_layout.takeAt(0))
+        for item in olds:
+            obj = item.widget() or item.layout()
+            obj.setParent(None)
+            sip.delete(obj)
+        # Row widgets are parented to the group box, not to its layouts;
+        # deleting a layout leaves them orphaned and they repaint over the
+        # fresh rows.
+        for widget in self.combos_box.findChildren(QWidget):
+            if not sip.isdeleted(widget):
+                sip.delete(widget)
         self.combo_boxes = {}
         keys = sorted(self.combo_keys(self.profile))
         self.combos_layout.addWidget(QLabel(f"Combos ({len(keys)})"))
-        if keys:
-            form = QFormLayout()
-            self.combos_layout.addLayout(form)
-            for key in keys:
-                box = QComboBox()
-                box.addItems(ACTIONS)
-                box.setCurrentText(self.store.value(f"{self.profile}/{key}", "Off"))
-                box.currentTextChanged.connect(lambda _=None, k=key: self.combo_saved(k))
-                self.combo_boxes[key] = box
-                minus = QPushButton("−")
-                minus.setFixedWidth(32)
-                minus.clicked.connect(lambda _=False, k=key: self.combo_deleted(k))
-                row = QHBoxLayout()
-                row.addWidget(box)
-                row.addWidget(minus)
-                form.addRow(self.combo_label(key), row)
+        for key in keys:
+            box = QComboBox()
+            box.addItems(ACTIONS)
+            box.setCurrentText(self.store.value(f"{self.profile}/{key}", "Off"))
+            box.currentTextChanged.connect(lambda _=None, k=key: self.combo_saved(k))
+            self.combo_boxes[key] = box
+            minus = QPushButton("−")
+            minus.setFixedWidth(32)
+            minus.clicked.connect(lambda _=False, k=key: self.combo_deleted(k))
+            lab = QLabel(self.combo_label(key))
+            lab.setMinimumWidth(200)
+            row = QHBoxLayout()
+            row.addWidget(lab)
+            row.addWidget(box)
+            row.addWidget(minus)
+            self.combos_layout.addLayout(row)
         add = QPushButton("Add combo")
         add.clicked.connect(self.add_combo)
         self.combos_layout.addWidget(add)
+        # Wayland: no min-size contract; Qt's own enforcement of the raised
+        # minimum races the stale configure and gets snapped back. Update the
+        # minimum on the next turn (the cached hint lags the fresh rows);
+        # resizeEvent then re-asserts on every squash, so no fixed delay is
+        # needed.
+        QTimer.singleShot(0, lambda: self.setMinimumSize(self.minimumSizeHint()))
 
     def combo_saved(self, key):
         self.store.setValue(f"{self.profile}/{key}",
@@ -815,6 +829,16 @@ class Panel(QWidget):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Wayland: a stale configure can snap the window back below its
+        # minimum; re-assert on every squash instead of guessing delays.
+        if self.isVisible():
+            w = max(self.width(), self.minimumWidth())
+            h = max(self.height(), self.minimumHeight())
+            if (w, h) != (self.width(), self.height()):
+                self.resize(w, h)
 
     def closeEvent(self, event):
         if self.tray.isSystemTrayAvailable():

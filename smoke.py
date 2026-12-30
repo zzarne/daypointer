@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory() as home:
         panel.apply_profile("Presenter")
         assert not panel.engine.combos
         panel.apply_profile("Mouse")
+        app.processEvents()  # deferred minimum updates land
+        panel.resize(panel.width(), panel.minimumSize().height() - 40)
+        assert panel.height() >= panel.minimumSize().height()
         panel.add_tab.click()
         assert panel.profile == "Profile 1" and panel.tabs.count() == 3
         with patch("daypointer.QMessageBox.question",
