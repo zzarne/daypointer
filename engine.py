@@ -8,11 +8,12 @@ from math import trunc
 POSE = "00000001-1000-1000-8000-00805f9b34fb"
 BATTERY = "00002a19-0000-1000-8000-00805f9b34fb"  # standard Battery Level, %
 # Wire bit order from least significant bit. Keep independent of UI order.
-BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +")
+BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +", "Upside")
 CYCLE = "Cycle profiles / reset"
 DEFAULT = {"Pad": "Left click", "Home": CYCLE, "App": "Clutch",
            "Volume -": "KEY_PAGEDOWN (next slide)",
-           "Volume +": "KEY_PAGEUP (previous slide)"}
+           "Volume +": "KEY_PAGEUP (previous slide)", "Upside": "Off"}
+FLIP_G = -.5  # virtual Upside button: accel Y below -0.5 g = clearly upside down
 KEYS = {"KEY_PAGEDOWN (next slide)": "PAGEDOWN",
         "KEY_PAGEUP (previous slide)": "PAGEUP",
         "KEY_F5 (start slide show)": "F5",
@@ -35,6 +36,7 @@ class Sample:
     gyro: tuple
     touch: tuple
     buttons: int
+    accel: tuple = (0., 0., 0.)  # g; accel Y < FLIP_G raises the virtual button
 
 
 def decode(data):
@@ -45,12 +47,18 @@ def decode(data):
     def field(offset, width):
         return (word >> (160 - offset - width)) & ((1 << width) - 1)
 
-    def rate(offset):
+    def rate(offset, scale):
         raw = field(offset, 13)
-        return (raw - 8192 if raw >= 4096 else raw) * 2048 / 4095
+        return (raw - 8192 if raw >= 4096 else raw) * scale / 4095
 
-    return Sample(field(0, 9), tuple(rate(i) for i in (92, 105, 118)),
-                  (field(131, 8), field(139, 8)), field(147, 5))
+    return Sample(field(0, 9), tuple(rate(i, 2048) for i in (92, 105, 118)),
+                  (field(131, 8), field(139, 8)), field(147, 5),
+                  tuple(rate(i, 8) for i in (53, 66, 79)))
+
+
+def combined(s):
+    """Physical button bits plus the virtual Upside bit (same bit order)."""
+    return s.buttons | (1 << (len(BUTTONS) - 1) if s.accel[1] < FLIP_G else 0)
 
 
 class Engine:
@@ -131,12 +139,14 @@ class Engine:
         dt = 0 if self.tick is None else (s.tick - self.tick) % 512
         self.tick, self.last = s.tick, now
         self.learn(s.gyro)
+        buttons = combined(s)
         # Ignore wake-up presses and buttons held across a reconnect.
         if not self.armed:
-            self.armed = not s.buttons
+            self.armed = not buttons
             return
+        # The virtual Upside button joins the physical bits, so combos can use it.
         current = Counter(self.bindings[name] for i, name in enumerate(BUTTONS)
-                          if s.buttons & (1 << i))
+                          if buttons & (1 << i))
         if self.hold is not None and now - self.hold >= .75:
             self.hold = None
             self.calibrate()

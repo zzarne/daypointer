@@ -10,10 +10,12 @@ class Tests(unittest.TestCase):
         self.e = Engine(lambda *a: self.log.append(a))
         self.n = 0
 
-    def send(self, mask=0, gyro=(0, 0, 0), touch=(0, 0), count=1):
+    def send(self, mask=0, gyro=(0, 0, 0), touch=(0, 0), count=1,
+             accel=(0., 0., 0.)):
         for _ in range(count):
             self.n += 1
-            self.e.feed(Sample(self.n * 10 % 512, gyro, touch, mask), self.n / 100)
+            self.e.feed(Sample(self.n * 10 % 512, gyro, touch, mask, accel),
+                        self.n / 100)
 
     def test_wire(self):
         # Independent concatenation, including unused pose, acceleration and status.
@@ -27,6 +29,9 @@ class Tests(unittest.TestCase):
         self.assertAlmostEqual(s.gyro[2], 2048/4095)
         with self.assertRaises(ValueError):
             decode(bytes(19))
+        for got, want in zip(s.accel, (-2731 * 8 / 4095, 2730 * 8 / 4095,
+                                       -2731 * 8 / 4095)):
+            self.assertAlmostEqual(got, want, places=12)
 
     def test_slide_once(self):
         self.send()
@@ -119,6 +124,13 @@ class Tests(unittest.TestCase):
         self.e.bindings = dict(DEFAULT, App="Left click")
         for m in [0, 1, 5, 4, 0]:
             self.send(m)
+        self.assertEqual(self.log, [('Left click', True), ('Left click', False)])
+
+    def test_upside(self):
+        self.e.bindings = dict(DEFAULT, Upside="Left click")
+        self.send()
+        self.send(accel=(0., -1., 0.))
+        self.send(accel=(0., 0., 1.))
         self.assertEqual(self.log, [('Left click', True), ('Left click', False)])
 
     def test_touch(self):

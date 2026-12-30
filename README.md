@@ -101,6 +101,7 @@ shared hosts. To undo, remove only the files you added and reboot.
 | Hold Home 0.75 s | Freeze and relearn gyro bias. Hold still until Ready |
 | App (dash) | Clutch: with Clutch gyro on, hold to point; with it off, hold to freeze |
 | Pad press | Left button, including hold and drag |
+| Upside (virtual) | Not a GPIO: held while accel Y < −0.5 g, i.e. the device is clearly upside down. Joinable in combos |
 | Pad swipe | Fine movement; live unless gated by Clutch gyro / Clutch pad swipe |
 | Volume + / − | Previous / next slide (KEY_PAGEUP / KEY_PAGEDOWN) |
 

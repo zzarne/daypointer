@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboB
                              QSystemTrayIcon, QMenu, QDoubleSpinBox, QMessageBox,
                              QInputDialog)
 from devices import Output, worker, diagnose, MAC
-from engine import Engine, ACTIONS, DEFAULT, MOUSE
+from engine import Engine, ACTIONS, DEFAULT, MOUSE, BUTTONS, combined
 
 LOW = 20  # battery percent at which the tray icon shows a low badge
 CONFIG_VERSION = 2  # ini without this exact version is refused and reseeded
@@ -526,7 +526,8 @@ class Panel(QWidget):
             return
         gyro = ", ".join(f"{n:.1f}" for n in s.gyro)
         self.raw.setText(f"Gyro {gyro} °/s   •   Pad {s.touch}\n"
-                         f"Buttons {s.buttons:05b}   •   Last action {self.action}")
+                         f"Buttons {combined(s):0{len(BUTTONS)}b}"
+                         f"   •   Last action {self.action}")
 
     def reset(self):
         if self.engine:
