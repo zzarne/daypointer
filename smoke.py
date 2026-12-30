@@ -59,6 +59,9 @@ with tempfile.TemporaryDirectory() as home:
         panel.pad_clutch.setChecked(True)  # per-profile gating follows the engine
         assert panel.engine.pad_clutch and not panel.engine.clutch_gyro
         panel.pad_clutch.setChecked(False)
+        panel.clutch_upright.setChecked(True)
+        assert panel.engine.clutch_upright
+        panel.clutch_upright.setChecked(False)
         # Switching must not mirror the outgoing profile's toggles over the
         # incoming profile's keys (load_bindings fires settings_changed).
         panel.clutch_gyro.setChecked(True)
@@ -156,5 +159,6 @@ with tempfile.TemporaryDirectory() as home:
     assert 'config_version=2' in text and 'profile_order="Game,Presenter"' in text
     assert "[Presenter]" in text and "clutch_gyro=true" in text
     assert "011001=Off" in text and "000010=KEY_SPACE" in text
+    assert "clutch_upright=false" in text
     del panel
     print("Qt, simulated notifications, bindings and mocked uinput OK")

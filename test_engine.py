@@ -126,6 +126,25 @@ class Tests(unittest.TestCase):
             self.send(m)
         self.assertEqual(self.log, [('Left click', True), ('Left click', False)])
 
+    def test_clutch_upright(self):
+        # Mouse mode: upside down is a held clutch -> gyro frozen.
+        self.send(count=42)  # calibrate still
+        self.e.clutch_upright = True
+        self.send(0, (0, 50, 0), count=2, accel=(0., -1., 0.))
+        self.assertFalse(self.log)
+        self.e.clutch_upright = False
+        # The frozen leg's clear_motion resets self.active; the first
+        # upright sample only re-arms it.
+        self.send(0, (0, 50, 0), count=3)
+        self.assertEqual(self.log, [("move", (-12, 0))] * 2)
+        # Presenter mode: upside down is a held clutch -> gyro moves.
+        self.e = Engine(lambda *a: self.log.append(a), clutch_gyro=True)
+        self.send(count=42)
+        self.e.clutch_upright = True
+        self.log.clear()
+        self.send(0, (0, 50, 0), count=2, accel=(0., -1., 0.))
+        self.assertEqual(self.log, [("move", (-12, 0))] * 2)
+
     def test_toggle_config(self):
         self.e.bindings = dict(DEFAULT, Pad=TOGGLE)
         self.send(0)  # arm

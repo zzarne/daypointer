@@ -115,6 +115,9 @@ neither wrapping nor longer messages shift the layout.
 The seeded **mouse** profile moves with the gyro and freezes while App is
 held; the seeded **presenter** profile does the reverse (Clutch gyro on).
 Clicks and slide controls stay live in both.
+**Clutch upright** (per profile) counts upside-down as a held clutch, a
+second one next to the binding: mouse mode freezes the gyro while upside
+down, presenter mode moves; Upside combos are unaffected.
 Movement is relative like a mouse. There is no absolute screen orientation,
 laser overlay or cursor warp. The presenter application must show the cursor.
 Select another yaw axis if sideways rotation does little while rolling moves
@@ -153,10 +156,11 @@ Quit exits completely.
 
 ## Profiles
 
-Each profile owns its five button bindings and its **Clutch gyro** toggle;
-speed, dead zone, calibration tolerance, yaw axis, reverse axes, address and
-bias stay global. Profile-owned controls live in the **Profiles** group (tab
-row, bindings, Clutch gyro, Clutch pad swipe, Reset bindings); all other
+Each profile owns its five button bindings and its **Clutch gyro**,
+**Clutch pad swipe** and **Clutch upright** toggles; speed, dead zone,
+calibration tolerance, yaw axis, reverse axes, address and bias stay global.
+Profile-owned controls live in the **Profiles** group (tab row, bindings,
+Clutch gyro, Clutch pad swipe, Clutch upright, Reset bindings); all other
 settings are in **General**. A fresh install seeds *Mouse* (Clutch
 gyro off) and *Presenter* (on). The tab row switches profiles — click, or
 wheel over the tabs; right-click a tab to **Rename** or **Delete** it and the

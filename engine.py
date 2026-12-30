@@ -72,11 +72,12 @@ class Engine:
     """
     def __init__(self, emit, bindings=None, clutch_gyro=False, speed=24,
                  dead=1.5, yaw=1, invert_x=False, invert_y=False, tol=4, bias=None,
-                 pad_clutch=False, combos=None):
+                 pad_clutch=False, combos=None, clutch_upright=False):
         self.emit = emit
         self.bindings = bindings or DEFAULT
         self.combos = combos or {}
         self.clutch_gyro = clutch_gyro
+        self.clutch_upright = clutch_upright
         self.speed, self.dead, self.yaw = speed, dead, yaw
         self.tol = tol
         self.pad_clutch = pad_clutch
@@ -161,12 +162,18 @@ class Engine:
         best = max((m for m in self.combos if m & ~buttons == 0),
                    key=lambda m: bin(m).count("1"), default=None)
         self.buttons = buttons
+        upside = buttons & (1 << (len(BUTTONS) - 1))
         current = Counter(self.bindings.get(name, "Off")
                           for i, name in enumerate(BUTTONS)
                           if buttons & (1 << i) and not (best or 0) & (1 << i)
                           and self.bindings.get(name, "Off") != "Off")
         if best is not None:
             current[self.combos[best]] += 1
+        # Clutch upright: upside-down counts as a held clutch, a second
+        # clutch next to the physical binding (mouse mode freezes, presenter
+        # mode moves; combo-set Clutch is unaffected).
+        if self.clutch_upright and upside:
+            current["Clutch"] += 1
         if self.hold is not None and now - self.hold >= .75:
             self.hold = None
             self.calibrate()
