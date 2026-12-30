@@ -578,7 +578,9 @@ class Panel(QWidget):
         self.save_bindings()
         self.profile = name
         self.store.setValue("profile", name)
-        self.load_bindings(name)
+        # Reload the toggles before load_bindings: its currentTextChanged
+        # fires settings_changed, which would otherwise mirror the outgoing
+        # profile's toggle state over the incoming profile's keys.
         self.clutch_gyro.blockSignals(True)
         self.clutch_gyro.setChecked(
             bool(self.store.value(f"{name}/clutch_gyro", False, type=bool)))
@@ -587,6 +589,7 @@ class Panel(QWidget):
             bool(self.store.value(f"{name}/pad_clutch", False, type=bool)))
         self.clutch_gyro.blockSignals(False)
         self.pad_clutch.blockSignals(False)
+        self.load_bindings(name)
         engine = self.engine
         if engine:
             engine.bindings = {k: self.store.value(f"{name}/{k}", DEFAULT[k])

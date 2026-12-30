@@ -44,6 +44,27 @@ with tempfile.TemporaryDirectory() as home:
         panel.pad_clutch.setChecked(True)  # per-profile gating follows the engine
         assert panel.engine.pad_clutch and not panel.engine.clutch_gyro
         panel.pad_clutch.setChecked(False)
+        # Switching must not mirror the outgoing profile's toggles over the
+        # incoming profile's keys (load_bindings fires settings_changed).
+        panel.clutch_gyro.setChecked(True)
+        panel.apply_profile("Presenter")
+        assert panel.clutch_gyro.isChecked() and not panel.pad_clutch.isChecked()
+        panel.pad_clutch.setChecked(True)
+        panel.apply_profile("Mouse")
+        assert not panel.pad_clutch.isChecked() and panel.clutch_gyro.isChecked()
+        assert panel.engine.clutch_gyro and not panel.engine.pad_clutch
+        panel.apply_profile("Presenter")
+        assert panel.pad_clutch.isChecked() and panel.engine.pad_clutch
+        panel.clutch_gyro.setChecked(False)
+        panel.apply_profile("Mouse")
+        # Action settings follow the profile too: the load_bindings cascade
+        # converges, so the mirror never leaves a stale binding behind.
+        panel.store.setValue("Presenter/Pad", "Off")
+        panel.apply_profile("Presenter")
+        assert panel.bind["Pad"].currentText() == "Off"
+        assert panel.engine.bindings["Pad"] == "Off"
+        panel.apply_profile("Mouse")
+        assert panel.bind["Pad"].currentText() == "Left click"
         panel.store.setValue("Mouse/000010", "KEY_SPACE")
         panel.refresh_combo_rows()  # ini changed outside the UI
         assert "Combos (3)" in panel.combos_layout.itemAt(0).widget().text()
