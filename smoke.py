@@ -8,14 +8,20 @@ from unittest.mock import patch
 
 with tempfile.TemporaryDirectory() as home:
     os.environ.update(QT_QPA_PLATFORM="offscreen", XDG_CONFIG_HOME=home, HOME=home)
-    from daypointer import QApplication, Panel, QMessageBox, ComboDialog
+    from daypointer import QApplication, Panel, QMessageBox, ComboDialog, QSettings
     from devices import Output
     from engine import Sample
     from evdev import ecodes as e
     app = QApplication([])
+    legacy = QSettings("DayPointer", "DayPointer")
+    legacy.setValue("Mouse/011001", "Off")  # per-profile combo key
+    legacy.setValue("010010", "Off")        # stray top-level combo key
+    legacy.sync()
     panel = Panel(True)
     panel.show()
     app.processEvents()
+    assert panel.combo_masks() == ["010010", "011001"]
+    assert "Mouse/010010" in panel.store.allKeys()  # stray joined the profiles
     with patch("daypointer.worker"), patch("daypointer.Output") as output:
         panel.address.setEditText("11:22:33:44:55:66")
         panel.start(True)
@@ -39,13 +45,18 @@ with tempfile.TemporaryDirectory() as home:
         assert panel.engine.pad_clutch and not panel.engine.clutch_gyro
         panel.pad_clutch.setChecked(False)
         panel.store.setValue("Mouse/000010", "KEY_SPACE")
-        panel.apply_profile("Mouse")
-        assert panel.engine.combos == {2: "KEY_SPACE"}
-        assert "Combos (1)" in panel.combos_layout.itemAt(0).widget().text()
+        panel.refresh_combo_rows()  # ini changed outside the UI
+        assert "Combos (3)" in panel.combos_layout.itemAt(0).widget().text()
         assert panel.combo_boxes["000010"].currentText() == "KEY_SPACE"
+        panel.combo_saved("000010")  # the UI save path syncs the engine
+        assert panel.engine.combos == {2: "KEY_SPACE", 18: "Off", 25: "Off"}
         panel.apply_profile("Presenter")
-        assert not panel.engine.combos
+        # Rows are the union, actions per profile: same masks, other actions.
+        assert sorted(panel.combo_boxes) == ["000010", "010010", "011001"]
+        assert panel.combo_boxes["000010"].currentText() == "Off"
+        assert panel.engine.combos == {18: "Off"}
         panel.apply_profile("Mouse")
+        assert panel.combo_boxes["000010"].currentText() == "KEY_SPACE"
         # Combo recording: live names, lock, release-to-finish, duplicate
         # and single-button rejection (Upside alone excepted).
         dialog = ComboDialog(panel)
@@ -101,5 +112,6 @@ with tempfile.TemporaryDirectory() as home:
         text = f.read()
     assert 'config_version=2' in text and 'profile_order="Mouse,Presenter"' in text
     assert "[Presenter]" in text and "clutch_gyro=true" in text
+    assert "011001=Off" in text and "000010=KEY_SPACE" in text
     del panel
     print("Qt, simulated notifications, bindings and mocked uinput OK")

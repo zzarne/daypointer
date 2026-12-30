@@ -161,7 +161,7 @@ class ComboDialog(QDialog):
         self.locked = True
         mask = self.acc if self.started else 0
         self.result_mask = mask
-        existing = {int(k, 2) for k in self.panel.combo_keys(self.panel.profile)}
+        existing = {int(k, 2) for k in self.panel.combo_masks()}
         upside = 1 << (len(BUTTONS) - 1)
         if mask in existing:
             self.cancelled = True
@@ -196,6 +196,7 @@ class Panel(QWidget):
         self.last_sample = None
         self.testing = False
         self.load_profiles()
+        self.migrate_combos()
         self.bias_sig = str(self.store.value("bias", ""))
         if autostart:
             address = self.store.value("address", "").strip().upper()
@@ -448,12 +449,13 @@ class Panel(QWidget):
             if not sip.isdeleted(widget):
                 sip.delete(widget)
         self.combo_boxes = {}
-        keys = sorted(self.combo_keys(self.profile))
+        keys = self.combo_masks()
         self.combos_layout.addWidget(QLabel(f"Combos ({len(keys)})"))
         for key in keys:
             box = QComboBox()
             box.addItems(ACTIONS)
-            box.setCurrentText(self.store.value(f"{self.profile}/{key}", "Off"))
+            box.setCurrentText(
+                self.store.value(f"{self.profile}/{key}", "Off"))
             box.currentTextChanged.connect(lambda _=None, k=key: self.combo_saved(k))
             self.combo_boxes[key] = box
             minus = QPushButton("−")
@@ -540,9 +542,7 @@ class Panel(QWidget):
                             self.store.value(f"{name}/clutch_gyro", False, type=bool))
         self.store.setValue(f"{new}/pad_clutch",
                             self.store.value(f"{name}/pad_clutch", False, type=bool))
-        for key in self.combo_keys(name):
-            self.store.setValue(f"{new}/{key}", self.store.value(f"{name}/{key}"))
-        for key in [*self.combo_keys(name), *DEFAULT, "clutch_gyro", "pad_clutch"]:
+        for key in [*DEFAULT, "clutch_gyro", "pad_clutch"]:
             self.store.remove(f"{name}/{key}")
         self.profiles[self.profiles.index(name)] = new
         if self.profile == name:
@@ -559,7 +559,7 @@ class Panel(QWidget):
                                 | QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
-        for key in [*self.combo_keys(name), *DEFAULT, "clutch_gyro", "pad_clutch"]:
+        for key in [*DEFAULT, "clutch_gyro", "pad_clutch"]:
             self.store.remove(f"{name}/{key}")
         self.profiles.remove(name)
         if self.profile == name:
@@ -602,7 +602,16 @@ class Panel(QWidget):
             engine.hold = engine.last = engine.tick = None
             engine.clear_motion()
         self.rebuild_tabs()
-        self.refresh_combo_rows()
+        # The row set is the union of all profiles' masks; switching usually
+        # leaves it alone and only swaps the actions in place.
+        if self.combo_masks() == sorted(self.combo_boxes):
+            for key, box in self.combo_boxes.items():
+                box.blockSignals(True)
+                box.setCurrentText(
+                    self.store.value(f"{self.profile}/{key}", "Off"))
+                box.blockSignals(False)
+        else:
+            self.refresh_combo_rows()
         self.refresh()
 
     def load_bindings(self, name):
@@ -610,15 +619,37 @@ class Panel(QWidget):
             box.setCurrentText(self.store.value(f"{name}/{key}", DEFAULT[key]))
 
     def combo_keys(self, name):
+        """The profile's own <mask> keys."""
         self.store.beginGroup(name)
         keys = [k for k in self.store.childKeys() if re.fullmatch(r"[01]+", k)]
         self.store.endGroup()
         return keys
 
+    def combo_masks(self):
+        """Union of combo masks across all profiles (plus stray top-level)."""
+        masks = set()
+        for full in self.store.allKeys():
+            group, _, key = full.rpartition("/")
+            if (not group or group in self.profiles) \
+                    and re.fullmatch(r"[01]+", key):
+                masks.add(key)
+        return sorted(masks)
+
     def load_combos(self, name):
         """{mask int -> action} from the profile's <mask>=<action> keys."""
         return {int(k, 2): self.store.value(f"{name}/{k}")
                 for k in self.combo_keys(name)}
+
+    def migrate_combos(self):
+        """Stray top-level <mask> keys (global-combos experiment) join every
+        profile; per-profile values win. They are then removed."""
+        for mask in [k for k in self.store.allKeys()
+                     if "/" not in k and re.fullmatch(r"[01]+", k)]:
+            value = self.store.value(mask)
+            for name in self.profiles:
+                if not self.store.contains(f"{name}/{mask}"):
+                    self.store.setValue(f"{name}/{mask}", value)
+            self.store.remove(mask)
 
     def save_bindings(self):
         for key, box in self.bind.items():

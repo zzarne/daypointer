@@ -129,11 +129,13 @@ combines a short and a long press. Try mapping Volume + to right click for
 desktop use. Pad swipe moves with Clutch gyro without holding App; check
 **Clutch pad swipe** to gate it by the clutch again.
 
-**Combos** live in the profile section as `<mask>=<action>` keys. The mask is
-the button string from the readings, MSB-first (Upside…Pad): `010001=Right
-click` fires Right click while Volume + and Pad are held — state-based, no
-timeout. Recorded combos appear as rows in the nested **Combos (n)** group
-(mask plus member names, action combo, − delete); **Add combo** there
+**Combos** are `<profile>/<mask>=<action>` keys. The **Combos (n)** group
+lists the union of every profile's masks (mask plus member names, action
+combo, − delete) while the action is the active profile's own (missing =
+Off): switching tabs swaps the actions in place, never the rows. The mask
+is the button string from the readings, MSB-first (Upside…Pad):
+`010001=Right click` fires Right click while Volume + and Pad are held —
+state-based, no timeout; **Add combo** there
 (needs a connection) records every button bit pressed during a two-second
 recording that starts with the first button press (virtual Upside counts;
 the detected names are shown live), locks when the clock expires, shows the
