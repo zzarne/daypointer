@@ -36,6 +36,7 @@ class Tests(unittest.TestCase):
                                     ('PageUp', True), ('PageUp', False)])
 
     def test_presenter(self):
+        self.e = Engine(lambda *a: self.log.append(a), clutch_gyro=True)
         self.send(count=42)
         self.send(0, (0, 50, 0), count=8)
         self.assertFalse(self.log)
@@ -45,13 +46,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(self.log), 2)
 
     def test_touch_presenter(self):
+        self.e = Engine(lambda *a: self.log.append(a), clutch_gyro=True)
         self.send(count=42)
         self.send(0, touch=(30, 40))
         self.send(0, touch=(32, 38))
         self.assertEqual(self.log, [('move', (6, -6))])
 
     def test_pad_clutch_option(self):
-        self.e = Engine(lambda *a: self.log.append(a), pad_clutch=True)
+        self.e = Engine(lambda *a: self.log.append(a), pad_clutch=True,
+                        clutch_gyro=True)
         self.send(count=42)
         self.send(0, touch=(30, 40))
         self.send(0, touch=(32, 38))
@@ -61,23 +64,24 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.log, [('move', (6, 0))])
 
     def test_reset(self):
+        self.e = Engine(lambda *a: self.log.append(a), clutch_gyro=True)
         self.send(count=42)
         self.assertTrue(self.e.ready)
         self.send(2, count=81)
         self.send()
-        self.assertTrue(self.e.presenting)
+        self.assertTrue(self.e.clutch_gyro)
         self.assertFalse(self.e.ready)
         self.send(count=40)
         self.assertTrue(self.e.ready)
 
-    def test_switch_and_clutch(self):
+    def test_cycle_and_clutch(self):
         self.send()
         self.send(2)
         self.send(count=49)
-        self.assertFalse(self.e.presenting)
+        self.assertIn(("cycle", True), self.log)
         self.send(0, (50, 0, 0))  # tick wraps from 510 to 8
         self.send(4, (50, 0, 0), count=3)
-        self.assertEqual(self.log, [('move', (0, -12))])
+        self.assertEqual(self.log, [("cycle", True), ("move", (0, -12))])
 
     def test_bias(self):
         self.send(gyro=(30, 0, 0), count=50)
@@ -116,6 +120,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.log, [('Left click', True), ('Left click', False)])
 
     def test_touch(self):
+        self.e = Engine(lambda *a: self.log.append(a), clutch_gyro=True)
         self.send()
         self.send(4, touch=(30, 40))
         self.send(4, touch=(32, 38))

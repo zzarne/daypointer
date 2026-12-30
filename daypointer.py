@@ -17,15 +17,18 @@ import time
 from PyQt6.QtCore import QLockFile, QPointF, QSettings, QTimer, QSize, Qt
 from PyQt6.QtGui import QIcon, QPainter, QPen, QPolygonF, QColor, QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboBox,
-                             QCheckBox, QFormLayout, QHBoxLayout,
-                             QSystemTrayIcon, QMenu, QDoubleSpinBox, QMessageBox)
+                             QCheckBox, QFormLayout, QHBoxLayout, QTabBar, QGroupBox,
+                             QSystemTrayIcon, QMenu, QDoubleSpinBox, QMessageBox,
+                             QInputDialog)
 from devices import Output, worker, diagnose, MAC
-from engine import Engine, ACTIONS, DEFAULT
+from engine import Engine, ACTIONS, DEFAULT, MOUSE
 
 LOW = 20  # battery percent at which the tray icon shows a low badge
+CONFIG_VERSION = 1  # ini without this exact version is refused and reseeded
+SHORT = {"held": "OS holds", "searching": "Searching", "connected": "Connected"}
 
 
-def icon(presenting, color, battery=None):
+def icon(letter, color, battery=None):
     pic = QPixmap(QSize(64, 64))
     pic.fill(QColor("transparent"))
     p = QPainter(pic)
@@ -37,7 +40,7 @@ def icon(presenting, color, battery=None):
     font.setPixelSize(40)
     font.setBold(True)
     p.setFont(font)
-    p.drawText(0, 0, 64, 64, 132, "P" if presenting else "M")
+    p.drawText(0, 0, 64, 64, 132, letter)
     if battery is not None and battery <= LOW:
         p.setBrush(QColor("#c0392b"))
         p.drawRoundedRect(37, 40, 20, 13, 3, 3)
@@ -75,6 +78,11 @@ def tool_icon(kind):
         p.setBrush(color)
         p.setPen(Qt.PenStyle.NoPen)
         p.drawPolygon(QPolygonF([QPointF(*tip), QPointF(*p1), QPointF(*p2)]))
+    elif kind == "plus":
+        pen.setWidthF(2.4)
+        p.setPen(pen)
+        p.drawLine(QPointF(c - 6.0, c), QPointF(c + 6.0, c))
+        p.drawLine(QPointF(c, c - 6.0), QPointF(c, c + 6.0))
     else:
         pen.setWidthF(2.2)
         p.setPen(pen)
@@ -91,7 +99,6 @@ def tool_icon(kind):
     p.end()
     return QIcon(pic)
 
-
 class Panel(QWidget):
     def __init__(self, inspect=False, autostart=True):
         super().__init__()
@@ -104,8 +111,7 @@ class Panel(QWidget):
         self.battery = None
         self.last_sample = None
         self.testing = False
-        self.mode = self.store.value("presenting", True, type=bool)
-        self.saved = self.mode
+        self.load_profiles()
         self.bias_sig = str(self.store.value("bias", ""))
         if autostart:
             address = self.store.value("address", "").strip().upper()
@@ -115,7 +121,57 @@ class Panel(QWidget):
         self.state = QLabel("Pair in Bluetooth settings, then choose a controller.")
         self.state.setWordWrap(True)
         self.state.setTextFormat(Qt.TextFormat.PlainText)
+        # Reserve exactly two lines: wrapping or message changes must not shift
+        # the form below (same for the readings label).
+        self.state.setFixedHeight(2 * self.state.fontMetrics().lineSpacing())
         self.form.addRow(self.state)
+        profiles = QGroupBox("Profiles")
+        pf = QFormLayout(profiles)
+        self.tabs = QTabBar()
+        self.tabs.setExpanding(False)
+        self.tabs.setDrawBase(False)
+        self.tabs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tabs.customContextMenuRequested.connect(self.tab_menu)
+        self.tabs.currentChanged.connect(self.tab_clicked)
+        self.add_tab = QPushButton()
+        self.add_tab.setIcon(tool_icon("plus"))
+        self.add_tab.setIconSize(QSize(20, 20))
+        self.add_tab.setToolTip("Add profile")
+        self.add_tab.setFixedSize(QSize(32, 32))
+        self.add_tab.clicked.connect(self.add_profile)
+        row = QHBoxLayout()
+        row.addWidget(self.tabs)
+        row.addWidget(self.add_tab)
+        row.addStretch()
+        pf.addRow(row)
+        self.rebuild_tabs()
+        self.bind = {}
+        for name, default in DEFAULT.items():
+            box = QComboBox()
+            box.addItems(ACTIONS)
+            box.setCurrentText(default)
+            pf.addRow(name, box)
+            self.bind[name] = box
+        self.load_bindings(self.profile)
+        self.clutch_gyro = QCheckBox("Clutch gyro")
+        self.clutch_gyro.setChecked(
+            bool(self.store.value(f"{self.profile}/clutch_gyro", False, type=bool)))
+        self.clutch_gyro.toggled.connect(self.settings_changed)
+        self.pad_clutch = QCheckBox("Clutch pad swipe")
+        self.pad_clutch.setChecked(
+            bool(self.store.value(f"{self.profile}/pad_clutch", False, type=bool)))
+        self.pad_clutch.toggled.connect(self.settings_changed)
+        pr = QHBoxLayout()
+        pr.addWidget(self.clutch_gyro)
+        pr.addWidget(self.pad_clutch)
+        pr.addStretch()
+        reset_btn = QPushButton("Reset bindings")
+        reset_btn.clicked.connect(self.defaults)
+        pr.addWidget(reset_btn)
+        pf.addRow(pr)
+        self.form.addRow(profiles)
+        general = QGroupBox("General")
+        gf = QFormLayout(general)
         self.address = QComboBox()
         self.address.setEditable(True)
         self.address.setMinimumContentsLength(17)
@@ -134,47 +190,61 @@ class Panel(QWidget):
         row.addWidget(self.address)
         for button in tools:
             row.addWidget(button)
-        self.form.addRow("Bluetooth address", row)
-        self.switch = QPushButton()
-        self.switch.clicked.connect(self.toggle)
-        self.form.addRow(self.switch)
-        self.bind = {}
-        for name, default in DEFAULT.items():
-            box = QComboBox()
-            box.addItems(ACTIONS)
-            box.setCurrentText(self.store.value(name, default))
-            self.form.addRow(name, box)
-            self.bind[name] = box
-        self.speed = self.spin("Speed (px/°)", "speed", 24, 1, 100)
-        self.dead = self.spin("Dead zone (°/s)", "dead", 1.5, 0, 12)
-        self.ctol = self.spin("Calibration tol (°/s)", "ctol", 4, 2, 16)
+        gf.addRow("Bluetooth address", row)
+        self.speed = self.spin("Speed (px/°)", "speed", 24, 1, 100, gf)
+        self.dead = self.spin("Dead zone (°/s)", "dead", 1.5, 0, 12, gf)
+        self.ctol = self.spin("Calibration tol (°/s)", "ctol", 4, 2, 16, gf)
         self.axis = QComboBox()
         self.axis.addItems(["Y", "Z"])
         self.axis.setCurrentText(self.store.value("axis", "Y"))
-        self.form.addRow("Yaw axis", self.axis)
+        gf.addRow("Yaw axis", self.axis)
         self.inv = []
         for axis in "XY":
             box = QCheckBox("Reverse gyro " + axis)
             box.setChecked(self.store.value(axis, False, type=bool))
             self.inv.append(box)
-        self.form.addRow(*self.inv)
-        self.pad_clutch = QCheckBox("Clutch pad swipe")
-        self.pad_clutch.setChecked(self.store.value("pad_clutch", False, type=bool))
-        self.form.addRow(self.pad_clutch)
-        self.row(("Reset bindings", self.defaults), ("Recalibrate", self.reset),
-                 ("About", self.about))
+        gf.addRow(*self.inv)
+        gr = QHBoxLayout()
+        gr.addStretch()
+        rec = QPushButton("Recalibrate")
+        rec.clicked.connect(self.reset)
+        gr.addWidget(rec)
+        gf.addRow(gr)
+        for box in self.bind.values():
+            box.currentTextChanged.connect(self.settings_changed)
+        for box in (self.speed, self.dead, self.ctol):
+            box.valueChanged.connect(self.settings_changed)
+        self.axis.currentTextChanged.connect(self.settings_changed)
+        for box in self.inv:
+            box.toggled.connect(self.settings_changed)
+        self.address.editTextChanged.connect(self.settings_changed)
+        self.form.addRow(general)
         self.raw = QLabel("No readings")
         self.raw.setWordWrap(True)
         self.raw.setTextFormat(Qt.TextFormat.PlainText)
+        self.raw.setFixedHeight(2 * self.raw.fontMetrics().lineSpacing())
         self.form.addRow(self.raw)
-        buttons = [("Inspect", lambda: self.start(True))]
-        if not inspect:
-            buttons.append(("Apply && start", lambda: self.start(False)))
-        self.row(*buttons, ("Stop", self.stop), ("Quit", self.quit))
+        self.run = None
+        run_row = QHBoxLayout()
+
+        def add(title, fn):
+            button = QPushButton(title)
+            button.clicked.connect(fn)
+            run_row.addWidget(button)
+            return button
+
+        add("Inspect", lambda: self.start(True))
+        if inspect:
+            add("Stop", self.stop)
+        else:
+            self.run = add("Start", self.toggle_run)
+        add("Quit", self.quit)
+        add("About", self.about)
+        self.form.addRow(run_row)
         self.tray = QSystemTrayIcon(self)
         self.menu = QMenu(self)
         self.menu.addAction("Settings", self.reveal)
-        self.change = self.menu.addAction("Switch mode", self.toggle)
+        self.menu.addAction("Next profile", self.cycle_profile)
         self.menu.addAction("Recalibrate", self.reset)
         self.menu.addAction("Bluetooth settings", self.bluetooth)
         self.menu.addAction("Stop input", self.stop)
@@ -188,21 +258,201 @@ class Panel(QWidget):
         self.timer.timeout.connect(self.poll)
         self.timer.start(12)
 
-    def spin(self, label, name, default, low, high):
+    def spin(self, label, name, default, low, high, form=None):
         box = QDoubleSpinBox()
         box.setRange(low, high)
         box.setSingleStep(.5)
         box.setValue(self.store.value(name, default, type=float))
-        self.form.addRow(label, box)
+        (form or self.form).addRow(label, box)
         return box
 
-    def row(self, *items):
+    def row(self, *items, form=None):
         layout = QHBoxLayout()
         for title, fn in items:
             button = QPushButton(title)
             button.clicked.connect(fn)
             layout.addWidget(button)
-        self.form.addRow(layout)
+        (form or self.form).addRow(layout)
+
+    # -- Profiles ---------------------------------------------------------
+
+    def load_profiles(self):
+        """Read the profile list; an ini without our version seeds fresh."""
+        order = [n for n in str(self.store.value("profile_order", "")).split(",") if n]
+        if self.store.value("config_version", type=int) != CONFIG_VERSION or not order:
+            self.profiles = ["Mouse", "Presenter"]
+            self.profile = "Mouse"
+            self.store.setValue("config_version", CONFIG_VERSION)
+            for name, gyro in (("Mouse", False), ("Presenter", True)):
+                for key, value in DEFAULT.items():
+                    self.store.setValue(f"{name}/{key}", value)
+                self.store.setValue(f"{name}/clutch_gyro", gyro)
+                self.store.setValue(f"{name}/pad_clutch", False)
+            self.save_order()
+        else:
+            self.profiles = order
+            current = str(self.store.value("profile", ""))
+            self.profile = current if current in order else order[0]
+
+    def save_order(self):
+        self.store.setValue("profile_order", ",".join(self.profiles))
+        self.store.setValue("profile", self.profile)
+
+    @staticmethod
+    def clean_name(text):
+        name = re.sub(r"\s+", " ", text).strip()[:16]
+        return "" if not name or "/" in name or "," in name else name
+
+    def rebuild_tabs(self):
+        self.tabs.blockSignals(True)
+        while self.tabs.count():
+            self.tabs.removeTab(0)
+        for name in self.profiles:
+            self.tabs.addTab(name)
+        self.tabs.setCurrentIndex(self.profiles.index(self.profile))
+        self.tabs.blockSignals(False)
+
+    def tab_clicked(self, index):
+        if index == len(self.profiles):
+            self.add_profile()
+        elif index != self.profiles.index(self.profile):
+            self.apply_profile(self.profiles[index])
+
+    def tab_menu(self, pos):
+        index = self.tabs.tabAt(pos)
+        menu = QMenu(self)
+        if index < 0 or index == len(self.profiles):
+            menu.addAction("Add profile", self.add_profile)
+        else:
+            name = self.profiles[index]
+            menu.addAction("Rename", lambda: self.rename_profile(name))
+            menu.addAction("Delete", lambda: self.delete_profile(name))
+        menu.exec(self.tabs.mapToGlobal(pos))
+
+    def add_profile(self):
+        used = {p.casefold() for p in self.profiles}
+        n = 1
+        while f"Profile {n}".casefold() in used:
+            n += 1
+        name = f"Profile {n}"
+        for key, value in DEFAULT.items():
+            self.store.setValue(f"{name}/{key}", value)
+        self.store.setValue(f"{name}/clutch_gyro", False)
+        self.store.setValue(f"{name}/pad_clutch", False)
+        self.profiles.append(name)
+        self.profile = name
+        self.save_order()
+        self.apply_profile(name)
+
+    def rename_profile(self, name):
+        text, ok = QInputDialog.getText(self, "Rename profile", "New name:", text=name)
+        if not ok:
+            return
+        new = self.clean_name(text)
+        if not new or any(new.casefold() == p.casefold() and p != name
+                          for p in self.profiles):
+            QMessageBox.warning(self, "Rename profile",
+                                "Empty, duplicate or invalid name (no / or ,).")
+            return
+        for key in DEFAULT:
+            self.store.setValue(f"{new}/{key}", self.store.value(f"{name}/{key}", DEFAULT[key]))
+        self.store.setValue(f"{new}/clutch_gyro",
+                            self.store.value(f"{name}/clutch_gyro", False, type=bool))
+        self.store.setValue(f"{new}/pad_clutch",
+                            self.store.value(f"{name}/pad_clutch", False, type=bool))
+        for key in [*DEFAULT, "clutch_gyro", "pad_clutch"]:
+            self.store.remove(f"{name}/{key}")
+        self.profiles[self.profiles.index(name)] = new
+        if self.profile == name:
+            self.profile = new
+        self.save_order()
+        self.apply_profile(self.profile)
+
+    def delete_profile(self, name):
+        if len(self.profiles) == 1:
+            QMessageBox.information(self, "Delete profile", "The last profile stays.")
+            return
+        if QMessageBox.question(self, "Delete profile", f"Delete '{name}'?",
+                                QMessageBox.StandardButton.Yes
+                                | QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        for key in [*DEFAULT, "clutch_gyro", "pad_clutch"]:
+            self.store.remove(f"{name}/{key}")
+        self.profiles.remove(name)
+        if self.profile == name:
+            self.profile = self.profiles[0]
+        self.save_order()
+        self.apply_profile(self.profile)
+
+    def cycle_profile(self):
+        index = self.profiles.index(self.profile)
+        self.apply_profile(self.profiles[(index + 1) % len(self.profiles)])
+
+    def apply_profile(self, name):
+        """Switch the active profile: flush combos, reload them, retune engine."""
+        if name not in self.profiles:
+            return
+        self.save_bindings()
+        self.profile = name
+        self.store.setValue("profile", name)
+        self.load_bindings(name)
+        self.clutch_gyro.blockSignals(True)
+        self.clutch_gyro.setChecked(
+            bool(self.store.value(f"{name}/clutch_gyro", False, type=bool)))
+        self.pad_clutch.blockSignals(True)
+        self.pad_clutch.setChecked(
+            bool(self.store.value(f"{name}/pad_clutch", False, type=bool)))
+        self.clutch_gyro.blockSignals(False)
+        self.pad_clutch.blockSignals(False)
+        engine = self.engine
+        if engine:
+            engine.bindings = {k: self.store.value(f"{name}/{k}", DEFAULT[k])
+                               for k in DEFAULT}
+            engine.clutch_gyro = self.clutch_gyro.isChecked()
+            engine.pad_clutch = self.pad_clutch.isChecked()
+            # Flush held mouse keys without release()'s disarm/wake reset.
+            for action in list(engine.down):
+                if action in MOUSE:
+                    engine.emit(action, False)
+            engine.down.clear()
+            engine.hold = engine.last = engine.tick = None
+            engine.clear_motion()
+        self.rebuild_tabs()
+        self.refresh()
+
+    def load_bindings(self, name):
+        for key, box in self.bind.items():
+            box.setCurrentText(self.store.value(f"{name}/{key}", DEFAULT[key]))
+
+    def save_bindings(self):
+        for key, box in self.bind.items():
+            self.store.setValue(f"{self.profile}/{key}", box.currentText())
+
+    def settings_changed(self, *_):
+        """Mirror widgets to store and engine; everything except the address."""
+        self.save_bindings()
+        self.store.setValue(f"{self.profile}/clutch_gyro", self.clutch_gyro.isChecked())
+        self.store.setValue(f"{self.profile}/pad_clutch", self.pad_clutch.isChecked())
+        x, y = [box.isChecked() for box in self.inv]
+        self.store.setValue("X", x)
+        self.store.setValue("Y", y)
+        self.store.setValue("speed", self.speed.value())
+        self.store.setValue("dead", self.dead.value())
+        self.store.setValue("ctol", self.ctol.value())
+        self.store.setValue("axis", self.axis.currentText())
+        self.store.setValue("address", self.address.currentText())
+        engine = self.engine
+        if engine:
+            engine.bindings = {k: b.currentText() for k, b in self.bind.items()}
+            engine.clutch_gyro = self.clutch_gyro.isChecked()
+            engine.pad_clutch = self.pad_clutch.isChecked()
+            engine.speed = self.speed.value()
+            engine.dead = self.dead.value()
+            engine.tol = self.ctol.value()
+            engine.yaw = 1 + self.axis.currentIndex()
+            engine.sign = (1 if x else -1, 1 if y else -1)
+        self.refresh()
 
     def defaults(self):
         for name, box in self.bind.items():
@@ -248,23 +498,26 @@ class Panel(QWidget):
             state = "calibrating"
         colors = {"idle": "#808080", "searching": "#d0a030", "held": "#c0392b",
                   "calibrating": "#2e86de"}
-        return colors.get(state, "#007773" if self.mode else "#5b43bd")
+        return colors.get(state, "#007773" if self.clutch_gyro.isChecked() else "#5b43bd")
 
     def refresh(self):
-        name = "Presenter" if self.mode else "Mouse"
-        target = "Mouse" if self.mode else "Presenter"
-        self.switch.setText(name + "   →   Switch to " + target)
-        self.change.setText("Switch to " + target)
-        mark = icon(self.mode, self.tray_color(), self.battery)
+        running = bool(self.engine or self.pending)
+        if self.run:
+            self.run.setText("Stop" if running else "Start")
+            self.run.setToolTip("Stop input" if running else "Start input")
+        letter = self.profile[0].upper()
+        self.tabs.setCurrentIndex(self.profiles.index(self.profile))
+        mark = icon(letter, self.tray_color(), self.battery)
         self.tray.setIcon(mark)
         self.setWindowIcon(mark)
-        tip = "DayPointer • " + name + " • " + self.state.text()[:90]
+        tip = f"DayPointer • {self.profile} • " + self.state.text()[:90]
         if self.battery is not None:
             tip += f" • Battery {self.battery}%"
         self.tray.setToolTip(tip)
-        if self.saved != self.mode:
-            self.saved = self.mode
-            self.store.setValue("presenting", self.mode)
+
+    def set_status(self, prefix, short, detail=""):
+        """Line 1 keeps the state short; line 2 carries the detail."""
+        self.state.setText(prefix + " • " + short + ("\n" + detail if detail else ""))
 
     def redraw(self):
         s = self.last_sample
@@ -272,16 +525,8 @@ class Panel(QWidget):
             self.raw.setText("No readings")
             return
         gyro = ", ".join(f"{n:.1f}" for n in s.gyro)
-        batt = f"   •   Battery {self.battery}%" if self.battery is not None else ""
         self.raw.setText(f"Gyro {gyro} °/s   •   Pad {s.touch}\n"
-                         f"Buttons {s.buttons:05b}   •   Last action {self.action}{batt}")
-
-    def toggle(self):
-        self.mode = not self.mode
-        if self.engine:
-            self.engine.presenting = self.mode
-            self.engine.clear_motion()
-        self.refresh()
+                         f"Buttons {s.buttons:05b}   •   Last action {self.action}")
 
     def reset(self):
         if self.engine:
@@ -293,6 +538,12 @@ class Panel(QWidget):
                                 "GNU GPL-3.0-or-later. This program comes with ABSOLUTELY NO "
                                 "WARRANTY; for details see the LICENSE file or\n"
                                 "https://www.gnu.org/licenses/gpl-3.0.html")
+
+    def toggle_run(self):
+        if self.engine or self.pending:
+            self.stop()
+        else:
+            self.start(False)
 
     def start(self, test):
         address = self.address.currentText().strip().upper()
@@ -306,12 +557,16 @@ class Panel(QWidget):
     def connect_device(self, address, test):
         self.pending = False
         self.conn = "searching"
+        self.save_bindings()
+        gyro = self.clutch_gyro.isChecked()
+        pc = self.pad_clutch.isChecked()
+        self.store.setValue(f"{self.profile}/clutch_gyro", gyro)
+        self.store.setValue(f"{self.profile}/pad_clutch", pc)
         bindings = {k: b.currentText() for k, b in self.bind.items()}
         x, y = [b.isChecked() for b in self.inv]
-        pc = self.pad_clutch.isChecked()
         speed, dead, ctol = self.speed.value(), self.dead.value(), self.ctol.value()
-        for k, v in dict(bindings, address=address, X=x, Y=y, speed=speed,
-                         dead=dead, ctol=ctol, pad_clutch=pc,
+        for k, v in dict(address=address, X=x, Y=y, speed=speed,
+                         dead=dead, ctol=ctol,
                          axis=self.axis.currentText()).items():
             self.store.setValue(k, v)
         self.testing = test
@@ -322,7 +577,7 @@ class Panel(QWidget):
             bias = [float(v) for v in str(self.store.value("bias", "")).split(",") if v.strip()]
         except ValueError:
             bias = []
-        self.engine = Engine(self.send, bindings, self.mode, speed, dead,
+        self.engine = Engine(self.send, bindings, gyro, speed, dead,
                              1 + self.axis.currentIndex(), x, y,
                              tol=ctol, bias=bias if len(bias) == 3 else None,
                              pad_clutch=pc)
@@ -333,6 +588,10 @@ class Panel(QWidget):
         self.thread.start()
 
     def send(self, action, value):
+        if action == "cycle":
+            if value:
+                self.cycle_profile()
+            return
         if self.output:
             self.output.send(action, value)
         if value:
@@ -378,7 +637,8 @@ class Panel(QWidget):
             if event[0] == "status":
                 e.release()
                 self.conn = event[1]
-                self.state.setText(prefix + " • " + event[2])
+                detail = event[2].split(" • ", 1)[1] if " • " in event[2] else ""
+                self.set_status(prefix, SHORT.get(event[1], event[1]), detail)
                 continue
             if event[0] == "battery":
                 self.battery = event[1]
@@ -389,8 +649,8 @@ class Panel(QWidget):
             if now - stamp > .25:
                 continue
             e.feed(sample, stamp)
-            status = "Ready" if e.ready else "Hold still to calibrate"
-            self.state.setText(prefix + " • " + status)
+            self.set_status(prefix, "Ready" if e.ready else "Calibrating",
+                            "" if e.ready else "Hold still")
             if e.ready:
                 sig = ",".join(f"{b:.2f}" for b in e.bias)
                 if sig != self.bias_sig:
@@ -400,9 +660,8 @@ class Panel(QWidget):
             self.redraw()
         if e.last is not None and now - e.last > .35:
             e.release()
-            self.state.setText(prefix + " • No packets • wake controller")
-        if self.mode != e.presenting or old != self.state.text():
-            self.mode = e.presenting
+            self.set_status(prefix, "No packets", "wake controller")
+        if old != self.state.text():
             self.refresh()
 
     def activate(self, reason):

@@ -39,12 +39,14 @@ From the extracted daypointer directory, run as your desktop user:
 3. Press Home to wake, release all buttons, click **Inspect**. Hold still
    until Ready. Check the five bits from left to right with individual presses:
    volume up, volume down, dash, circle, pad. Inspect simulates actions in the
-   window only. It also saves settings, including mode.
+   window only. It also saves settings, including the active profile.
 4. Quit. For a first live test use the temporary permission below. Start
-   without --inspect and click **Apply & start**. Test on a blank desktop,
-   then focus a disposable slideshow. Settings take effect on Apply or Inspect.
+   without --inspect and click **Start** (while running the button
+   reads **Stop**; it ends output and retries). Test on a blank desktop,
+   then focus a disposable slideshow. Settings take effect immediately;
+   only address changes need a restart.
    Each launch with a saved address starts automatically and stays in the tray;
-   --no-start waits for an explicit start. **Stop** ends output and retries.
+   --no-start waits for an explicit start.
 
 ## Input privilege
 
@@ -95,21 +97,23 @@ shared hosts. To undo, remove only the files you added and reboot.
 
 | Input | Default |
 | --- | --- |
-| Home tap | Switch between Presenter (teal P) and Mouse (purple M) |
+| Home tap | Cycle profiles (mouse → presenter → …) |
 | Hold Home 0.75 s | Freeze and relearn gyro bias. Hold still until Ready |
-| App (dash) | Hold to point in Presenter, hold to freeze in Mouse |
+| App (dash) | Clutch: with Clutch gyro on, hold to point; with it off, hold to freeze |
 | Pad press | Left button, including hold and drag |
-| Pad swipe | Fine movement; live in both modes |
+| Pad swipe | Fine movement; live unless gated by Clutch gyro / Clutch pad swipe |
 | Volume + / − | Previous / next slide (PageUp / PageDown) |
 
-The tray icon letter shows the mode (P/M); its color shows state: gray idle,
-amber searching, red while the OS holds the controller, blue calibrating,
-teal/purple connected. The settings window uses the same icon. Battery level
-(BLE 0x2A19) shows in the readings line and tooltip; at 20% or below the icon
-gets a red battery badge.
+The tray icon letter shows the current profile's first letter; its color shows
+state: gray idle, amber searching, red while the OS holds the controller, blue
+calibrating, teal/purple connected. The settings window uses the same icon.
+Battery level (BLE 0x2A19) shows in the tooltip; at 20% or below the icon
+gets a red battery badge. Status and readings labels reserve two lines so
+neither wrapping nor longer messages shift the layout.
 
-Presenter starts with movement off. Clicks and slide controls stay live.
-In Mouse mode, hold App, reposition your hand and release to resume.
+The seeded **mouse** profile moves with the gyro and freezes while App is
+held; the seeded **presenter** profile does the reverse (Clutch gyro on).
+Clicks and slide controls stay live in both.
 Movement is relative like a mouse. There is no absolute screen orientation,
 laser overlay or cursor warp. The presenter application must show the cursor.
 Select another yaw axis if sideways rotation does little while rolling moves
@@ -117,13 +121,30 @@ the pointer. Reverse X or Y as needed. Speed is before desktop acceleration.
 
 Each physical control can take any listed action, including right/middle click,
 F5, Escape, B, arrows, Space, volume, clutch, reset or Off. Keyboard actions
-fire once per press, mouse actions support holding. Mode / reset combines a
-short and a long press. Try mapping Volume + to right click for desktop use.
-Pad swipe moves in Presenter without holding App; check **Clutch pad swipe**
-to gate it by the clutch again.
-The tray mode switch is available even if Home is remapped. Close hides the
-window when a tray is available. GNOME may require AppIndicator support.
-Without a tray leave the window minimized. Quit exits completely.
+fire once per press, mouse actions support holding. Cycle profiles / reset
+combines a short and a long press. Try mapping Volume + to right click for
+desktop use. Pad swipe moves with Clutch gyro without holding App; check
+**Clutch pad swipe** to gate it by the clutch again.
+The tab row and the tray's **Next profile** action switch profiles even if
+Home is remapped. Close hides the window when a tray is available. GNOME may
+require AppIndicator support. Without a tray leave the window minimized.
+Quit exits completely.
+
+## Profiles
+
+Each profile owns its five button bindings and its **Clutch gyro** toggle;
+speed, dead zone, calibration tolerance, yaw axis, reverse axes, address and
+bias stay global. Profile-owned controls live in the **Profiles** group (tab
+row, bindings, Clutch gyro, Clutch pad swipe, Reset bindings); all other
+settings are in **General**. A fresh install seeds *Mouse* (Clutch
+gyro off) and *Presenter* (on). The tab row switches profiles — click, or
+wheel over the tabs; right-click a tab to **Rename** or **Delete** it and the
+**+** button adds a `Profile N` immediately. Names are trimmed, limited to 16
+characters and must be unique; the last profile cannot be deleted. Switching
+applies the new bindings and gating to a running engine immediately. The ini
+records the order in `profile_order` and the active name in `profile`, and
+carries `config_version`: an ini without the current version is refused and
+reseeded.
 
 ## Troubleshooting
 
@@ -142,7 +163,8 @@ Without a tray leave the window minimized. Quit exits completely.
   on the compositor and kernel. The tray shortcut opens system settings,
   not a particular pairing dialog on every desktop.
 - Preferences are in Qt's DayPointer/DayPointer user settings (normally
-  ~/.config/DayPointer/DayPointer.conf). Quit before deleting to reset.
+  ~/.config/DayPointer/DayPointer.conf): global keys plus one section per
+  profile, gated by `config_version`. Quit before deleting to reset.
   No autostart is installed. Run one instance at a time; a second instance
   warns on stderr and exits.
 

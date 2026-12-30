@@ -9,13 +9,14 @@ POSE = "00000001-1000-1000-8000-00805f9b34fb"
 BATTERY = "00002a19-0000-1000-8000-00805f9b34fb"  # standard Battery Level, %
 # Wire bit order from least significant bit. Keep independent of UI order.
 BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +")
-DEFAULT = {"Pad": "Left click", "Home": "Mode / reset", "App": "Clutch",
+CYCLE = "Cycle profiles / reset"
+DEFAULT = {"Pad": "Left click", "Home": CYCLE, "App": "Clutch",
            "Volume -": "PageDown", "Volume +": "PageUp"}
 KEYS = {"PageDown": "PAGEDOWN", "PageUp": "PAGEUP", "Start": "F5",
         "Exit": "ESC", "Blank": "B", "Space": "SPACE", "Left": "LEFT",
         "Right": "RIGHT", "Louder": "VOLUMEUP", "Quieter": "VOLUMEDOWN"}
 MOUSE = {"Left click": "LEFT", "Right click": "RIGHT", "Middle click": "MIDDLE"}
-ACTIONS = ["Off", "Clutch", "Mode / reset", "Reset", *MOUSE, *KEYS]
+ACTIONS = ["Off", "Clutch", CYCLE, "Reset", *MOUSE, *KEYS]
 
 
 @dataclass(frozen=True)
@@ -43,13 +44,13 @@ def decode(data):
 
 
 class Engine:
-    """Emit (action, pressed) or ('move', (dx, dy)). Times in seconds."""
-    def __init__(self, emit, bindings=None, presenting=True, speed=24,
+    """Emit (action, pressed), ('move', (dx, dy)) or ('cycle', True). Seconds."""
+    def __init__(self, emit, bindings=None, clutch_gyro=False, speed=24,
                  dead=1.5, yaw=1, invert_x=False, invert_y=False, tol=4, bias=None,
                  pad_clutch=False):
         self.emit = emit
         self.bindings = bindings or DEFAULT
-        self.presenting = presenting
+        self.clutch_gyro = clutch_gyro
         self.speed, self.dead, self.yaw = speed, dead, yaw
         self.tol = tol
         self.pad_clutch = pad_clutch
@@ -89,12 +90,12 @@ class Engine:
         elif action in KEYS and pressed:
             self.emit(action, True)
             self.emit(action, False)
-        elif action == "Mode / reset":
+        elif action == CYCLE:
             if pressed:
                 self.hold = now
             elif self.hold is not None:
-                self.presenting = not self.presenting
                 self.hold = None
+                self.emit("cycle", True)
                 self.clear_motion()
         elif action == "Reset" and pressed:
             self.calibrate()
@@ -134,11 +135,12 @@ class Engine:
         for action in current.keys() - self.down.keys():
             self.button(action, True, now)
         self.down = current
-        # Clutch temporarily reverses mode. Pad swipe stays live in Presenter
-        # unless pad_clutch. Freeze while choosing/resetting.
-        active = self.presenting == bool(current["Clutch"])
-        live = active or (self.presenting and not self.pad_clutch)
-        if not live or current["Mode / reset"] or current["Reset"]:
+        # Clutch gyro inverts the gating: App held moves, released freezes
+        # (and vice versa). Pad swipe stays live with clutch gyro unless
+        # pad_clutch. Freeze while cycling/resetting.
+        active = self.clutch_gyro == bool(current["Clutch"])
+        live = active or (self.clutch_gyro and not self.pad_clutch)
+        if not live or current[CYCLE] or current["Reset"]:
             self.clear_motion()
             return
         delta = [0., 0.]
