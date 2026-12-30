@@ -16,7 +16,8 @@ import time
 
 from PyQt6 import sip
 from PyQt6.QtCore import QLockFile, QPointF, QSettings, QTimer, QSize, Qt
-from PyQt6.QtGui import QIcon, QPainter, QPen, QPolygonF, QColor, QPixmap
+from PyQt6.QtGui import (QColor, QFontDatabase, QIcon, QPainter, QPen,
+                         QPolygonF, QPixmap)
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboBox,
                              QCheckBox, QFormLayout, QHBoxLayout, QVBoxLayout,
                              QTabBar, QGroupBox, QSystemTrayIcon, QMenu,
@@ -193,6 +194,7 @@ class Panel(QWidget):
         self.pending = False
         self.conn = "idle"
         self.battery = None
+        self.status = ("", "")
         self.last_sample = None
         self.testing = False
         self.load_profiles()
@@ -311,6 +313,9 @@ class Panel(QWidget):
         self.form.addRow(general)
         self.raw = QLabel("No readings")
         self.raw.setWordWrap(True)
+        # Fixed pitch: the padded readings are only pixel-stable in it
+        # (proportional fonts make spaces narrower than a minus sign).
+        self.raw.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.raw.setTextFormat(Qt.TextFormat.PlainText)
         self.raw.setFixedHeight(2 * self.raw.fontMetrics().lineSpacing())
         self.form.addRow(self.raw)
@@ -695,7 +700,7 @@ class Panel(QWidget):
             if shutil.which(cmd[0]):
                 subprocess.Popen(cmd)
                 return
-        self.state.setText("Open Bluetooth settings manually or use bluetoothctl.")
+        self.set_status("Open Bluetooth settings manually or use bluetoothctl.", "")
 
     def paired(self):
         try:
@@ -706,20 +711,20 @@ class Panel(QWidget):
             self.address.clear()
             self.address.addItems(addresses)
             if not addresses:
-                self.state.setText("No paired Daydream by name. Paste its address manually.")
+                self.set_status("No paired Daydream by name. Paste its address manually.", "")
                 QMessageBox.warning(self, "Paired devices",
                                     "No paired Daydream by name.\nPaste its address manually.")
             elif len(addresses) == 1:
                 self.address.setCurrentText(addresses[0])
-                self.state.setText("Paired Daydream: " + addresses[0])
+                self.set_status("Paired Daydream: " + addresses[0], "")
                 QMessageBox.information(self, "Paired devices",
                                         "Paired Daydream:\n" + addresses[0])
             else:
-                self.state.setText("Paired Daydream: " + ", ".join(addresses))
+                self.set_status("Paired Daydream: " + ", ".join(addresses), "")
                 QMessageBox.information(self, "Paired devices",
                                         "Paired Daydream:\n" + "\n".join(addresses))
         except (OSError, subprocess.SubprocessError) as exc:
-            self.state.setText(str(exc))
+            self.set_status(str(exc), "")
 
     def tray_color(self):
         state = self.conn
@@ -741,21 +746,29 @@ class Panel(QWidget):
         self.tray.setIcon(mark)
         self.setWindowIcon(mark)
         tip = f"DayPointer • {self.profile} • " + self.state.text()[:90]
-        if self.battery is not None:
-            tip += f" • Battery {self.battery}%"
         self.tray.setToolTip(tip)
 
     def set_status(self, prefix, short, detail=""):
-        """Line 1 keeps the state short; line 2 carries the detail."""
-        self.state.setText(prefix + " • " + short + ("\n" + detail if detail else ""))
+        """Line 1 keeps the state short plus the battery; line 2 the detail."""
+        self.status = (prefix, short, detail)
+        self.render_status()
+
+    def render_status(self):
+        prefix, short, detail = self.status
+        parts = [p for p in (prefix, short) if p]
+        if self.battery is not None:
+            parts.append(f"Battery {self.battery}%")
+        self.state.setText(" • ".join(parts) + ("\n" + detail if detail else ""))
 
     def redraw(self):
         s = self.last_sample
         if s is None:
             self.raw.setText("No readings")
             return
-        gyro = ", ".join(f"{n:.1f}" for n in s.gyro)
-        self.raw.setText(f"Gyro {gyro} °/s   •   Pad {s.touch}\n"
+        # Fixed-width numbers: the bullets must not shift while the values
+        # change. The battery lives on the status line instead.
+        gyro = ", ".join(f"{n:6.1f}" for n in s.gyro)
+        self.raw.setText(f"Gyro {gyro} °/s   •   Pad {s.touch[0]:2d},{s.touch[1]:2d}\n"
                          f"Buttons {combined(s):0{len(BUTTONS)}b}"
                          f"   •   Last action {self.action}")
 
@@ -783,7 +796,7 @@ class Panel(QWidget):
             return
         self.stop()
         self.pending = (address, test)
-        self.state.setText("Starting…")
+        self.set_status("Starting…", "")
 
     def connect_device(self, address, test):
         self.pending = False
@@ -840,7 +853,7 @@ class Panel(QWidget):
             self.output.close()
         self.engine = self.output = None
         self.battery = self.last_sample = None
-        self.state.setText("Stopped")
+        self.set_status("Stopped", "")
         self.redraw()
         self.refresh()
 
@@ -852,7 +865,7 @@ class Panel(QWidget):
                 self.drain()
         except Exception as exc:
             self.stop()
-            self.state.setText(f"Stopped • {type(exc).__name__}: {exc}")
+            self.set_status("Stopped", f"{type(exc).__name__}: {exc}")
             self.refresh()
             self.reveal()
 
@@ -877,7 +890,7 @@ class Panel(QWidget):
                 continue
             if event[0] == "battery":
                 self.battery = event[1]
-                self.redraw()
+                self.render_status()
                 self.refresh()
                 continue
             _, stamp, sample = event

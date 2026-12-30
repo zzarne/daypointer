@@ -30,6 +30,11 @@ with tempfile.TemporaryDirectory() as home:
         for i, mask in enumerate([0, 2, 0, 8]):
             panel.events.put(("sample", time.monotonic(), Sample(i, (0,0,0), (0,0), mask)))
         panel.poll()
+        panel.events.put(("battery", 42))
+        panel.poll()
+        assert "Battery 42%" in panel.state.text()
+        assert "Battery" not in panel.raw.text()
+        assert "Gyro    0.0," in panel.raw.text()  # padded fixed-width
         # Home tap cycles profiles: Mouse -> Presenter (clutch gyro on)
         assert panel.profile == "Presenter" and panel.engine.clutch_gyro
         assert panel.tabs.currentIndex() == 1
