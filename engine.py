@@ -11,8 +11,8 @@ BATTERY = "00002a19-0000-1000-8000-00805f9b34fb"  # standard Battery Level, %
 BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +", "Upside")
 CYCLE = "Cycle profiles / reset"
 DEFAULT = {"Pad": "Left click", "Home": CYCLE, "App": "Clutch",
-           "Volume -": "KEY_PAGEDOWN (next slide)",
-           "Volume +": "KEY_PAGEUP (previous slide)"}
+           "Volume +": "KEY_PAGEUP (previous slide)",
+           "Volume -": "KEY_PAGEDOWN (next slide)"}
 FLIP_G = -.5  # virtual Upside button: accel Y below -0.5 g = clearly upside down
 KEYS = {"KEY_PAGEDOWN (next slide)": "PAGEDOWN",
         "KEY_PAGEUP (previous slide)": "PAGEUP",
