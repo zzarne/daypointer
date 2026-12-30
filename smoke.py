@@ -38,9 +38,11 @@ with tempfile.TemporaryDirectory() as home:
         panel.pad_clutch.setChecked(True)  # per-profile gating follows the engine
         assert panel.engine.pad_clutch and not panel.engine.clutch_gyro
         panel.pad_clutch.setChecked(False)
-        panel.store.setValue("Mouse/000010", "Space")
+        panel.store.setValue("Mouse/000010", "KEY_SPACE")
         panel.apply_profile("Mouse")
-        assert panel.engine.combos == {2: "Space"}
+        assert panel.engine.combos == {2: "KEY_SPACE"}
+        assert "Combos (1)" in panel.combos_layout.itemAt(0).widget().text()
+        assert panel.combo_boxes["000010"].currentText() == "KEY_SPACE"
         panel.apply_profile("Presenter")
         assert not panel.engine.combos
         panel.apply_profile("Mouse")

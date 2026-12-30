@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 
+from PyQt6 import sip
 from PyQt6.QtCore import QLockFile, QPointF, QSettings, QTimer, QSize, Qt
 from PyQt6.QtGui import QIcon, QPainter, QPen, QPolygonF, QColor, QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboBox,
@@ -216,13 +217,15 @@ class Panel(QWidget):
         pr.addWidget(self.clutch_gyro)
         pr.addWidget(self.pad_clutch)
         pr.addStretch()
-        add_combo = QPushButton("Add combo")
-        add_combo.clicked.connect(self.add_combo)
-        pr.addWidget(add_combo)
         reset_btn = QPushButton("Reset bindings")
         reset_btn.clicked.connect(self.defaults)
         pr.addWidget(reset_btn)
         pf.addRow(pr)
+        self.combos_box = QGroupBox()
+        self.combos_layout = QVBoxLayout(self.combos_box)
+        pf.addRow(self.combos_box)
+        self.combo_boxes = {}
+        self.refresh_combo_rows()
         self.form.addRow(profiles)
         general = QGroupBox("General")
         gf = QFormLayout(general)
@@ -383,6 +386,54 @@ class Panel(QWidget):
             menu.addAction("Delete", lambda: self.delete_profile(name))
         menu.exec(self.tabs.mapToGlobal(pos))
 
+    def combo_label(self, key):
+        mask = int(key, 2)
+        names = [("Vol" + BUTTONS[i][len("Volume "):]
+                  if BUTTONS[i].startswith("Volume ") else BUTTONS[i])
+                 for i in range(len(BUTTONS) - 1, -1, -1) if mask & (1 << i)]
+        return f"{key} ({' + '.join(names)})"
+
+    def refresh_combo_rows(self):
+        while self.combos_layout.count():
+            item = self.combos_layout.takeAt(0)
+            old = item.widget() or item.layout()
+            old.setParent(None)
+            sip.delete(old)  # synchronous: deleteLater left stale rows painted
+        self.combo_boxes = {}
+        keys = sorted(self.combo_keys(self.profile))
+        self.combos_layout.addWidget(QLabel(f"Combos ({len(keys)})"))
+        if keys:
+            form = QFormLayout()
+            self.combos_layout.addLayout(form)
+            for key in keys:
+                box = QComboBox()
+                box.addItems(ACTIONS)
+                box.setCurrentText(self.store.value(f"{self.profile}/{key}", "Off"))
+                box.currentTextChanged.connect(lambda _=None, k=key: self.combo_saved(k))
+                self.combo_boxes[key] = box
+                minus = QPushButton("−")
+                minus.setFixedWidth(32)
+                minus.clicked.connect(lambda _=False, k=key: self.combo_deleted(k))
+                row = QHBoxLayout()
+                row.addWidget(box)
+                row.addWidget(minus)
+                form.addRow(self.combo_label(key), row)
+        add = QPushButton("Add combo")
+        add.clicked.connect(self.add_combo)
+        self.combos_layout.addWidget(add)
+
+    def combo_saved(self, key):
+        self.store.setValue(f"{self.profile}/{key}",
+                            self.combo_boxes[key].currentText())
+        if self.engine:
+            self.engine.combos = self.load_combos(self.profile)
+
+    def combo_deleted(self, key):
+        self.store.remove(f"{self.profile}/{key}")
+        if self.engine:
+            self.engine.combos = self.load_combos(self.profile)
+        self.refresh_combo_rows()
+
     def add_combo(self):
         dialog = ComboDialog(self, self)
         self.mute = True  # recording must not write uevents
@@ -401,6 +452,7 @@ class Panel(QWidget):
             self.engine.combos = self.load_combos(self.profile)
         QMessageBox.information(self, "Add combo",
                                 f"Combo {key} (Off) added to {self.profile}.")
+        self.refresh_combo_rows()
 
     def add_profile(self):
         used = {p.casefold() for p in self.profiles}
@@ -495,6 +547,7 @@ class Panel(QWidget):
             engine.hold = engine.last = engine.tick = None
             engine.clear_motion()
         self.rebuild_tabs()
+        self.refresh_combo_rows()
         self.refresh()
 
     def load_bindings(self, name):

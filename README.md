@@ -132,9 +132,11 @@ desktop use. Pad swipe moves with Clutch gyro without holding App; check
 **Combos** live in the profile section as `<mask>=<action>` keys. The mask is
 the button string from the readings, MSB-first (Upside…Pad): `010001=Right
 click` fires Right click while Volume + and Pad are held — state-based, no
-timeout. **Add combo** in the Profiles group records every button bit pressed
-during a two-second window that opens with the first button press (virtual
-Upside counts; Cancel aborts) and stores it with action Off. Among overlapping combos the most specific
+timeout. Recorded combos appear as rows in the nested **Combos (n)** group
+(mask plus member names, action combo, − delete); **Add combo** there records
+every button bit pressed during a two-second window that opens with the
+first button press (virtual Upside counts; Cancel aborts) and stores the row
+with action Off. Among overlapping combos the most specific
 (largest popcount, ties in config order) wins alone and suppresses the
 individual bindings of the buttons its mask covers; a member pressed early,
 before any combo matches, still fires its individual binding first.
