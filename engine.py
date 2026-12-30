@@ -44,12 +44,14 @@ def decode(data):
 class Engine:
     """Emit (action, pressed) or ('move', (dx, dy)). Times in seconds."""
     def __init__(self, emit, bindings=None, presenting=True, speed=24,
-                 dead=1.5, yaw=1, invert_x=False, invert_y=False, tol=4, bias=None):
+                 dead=1.5, yaw=1, invert_x=False, invert_y=False, tol=4, bias=None,
+                 pad_clutch=False):
         self.emit = emit
         self.bindings = bindings or DEFAULT
         self.presenting = presenting
         self.speed, self.dead, self.yaw = speed, dead, yaw
         self.tol = tol
+        self.pad_clutch = pad_clutch
         self.sign = (1 if invert_x else -1, 1 if invert_y else -1)
         self.down = Counter()
         self.tick = self.last = self.hold = None
@@ -131,13 +133,15 @@ class Engine:
         for action in current.keys() - self.down.keys():
             self.button(action, True, now)
         self.down = current
-        # Clutch temporarily reverses mode. Freeze while choosing/resetting.
+        # Clutch temporarily reverses mode. Pad swipe stays live in Presenter
+        # unless pad_clutch. Freeze while choosing/resetting.
         active = self.presenting == bool(current["Clutch"])
-        if not active or current["Mode / reset"] or current["Reset"]:
+        live = active or (self.presenting and not self.pad_clutch)
+        if not live or current["Mode / reset"] or current["Reset"]:
             self.clear_motion()
             return
         delta = [0., 0.]
-        if self.active and self.ready and 0 < dt <= 50:
+        if active and self.active and self.ready and 0 < dt <= 50:
             for i, axis in enumerate((self.yaw, 0)):
                 v = s.gyro[axis] - self.bias[axis]
                 if abs(v) > self.dead:

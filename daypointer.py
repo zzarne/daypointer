@@ -90,6 +90,9 @@ class Panel(QWidget):
             box.setChecked(self.store.value(axis, False, type=bool))
             self.inv.append(box)
         self.form.addRow(*self.inv)
+        self.pad_clutch = QCheckBox("Clutch pad swipe")
+        self.pad_clutch.setChecked(self.store.value("pad_clutch", False, type=bool))
+        self.form.addRow(self.pad_clutch)
         self.row(("Reset bindings", self.defaults), ("Recalibrate", self.reset),
                  ("About", self.about))
         self.raw = QLabel("No readings")
@@ -213,9 +216,11 @@ class Panel(QWidget):
         self.conn = "searching"
         bindings = {k: b.currentText() for k, b in self.bind.items()}
         x, y = [b.isChecked() for b in self.inv]
+        pc = self.pad_clutch.isChecked()
         speed, dead, ctol = self.speed.value(), self.dead.value(), self.ctol.value()
         for k, v in dict(bindings, address=address, X=x, Y=y, speed=speed,
-                         dead=dead, ctol=ctol, axis=self.axis.currentText()).items():
+                         dead=dead, ctol=ctol, pad_clutch=pc,
+                         axis=self.axis.currentText()).items():
             self.store.setValue(k, v)
         self.testing = test
         self.action = "—"
@@ -227,7 +232,8 @@ class Panel(QWidget):
             bias = []
         self.engine = Engine(self.send, bindings, self.mode, speed, dead,
                              1 + self.axis.currentIndex(), x, y,
-                             tol=ctol, bias=bias if len(bias) == 3 else None)
+                             tol=ctol, bias=bias if len(bias) == 3 else None,
+                             pad_clutch=pc)
         self.events = queue.SimpleQueue()
         self.cancel = threading.Event()
         self.thread = threading.Thread(target=worker, args=(address, self.events, self.cancel),

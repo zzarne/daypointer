@@ -99,7 +99,7 @@ shared hosts. To undo, remove only the files you added and reboot.
 | Hold Home 0.75 s | Freeze and relearn gyro bias. Hold still until Ready |
 | App (dash) | Hold to point in Presenter, hold to freeze in Mouse |
 | Pad press | Left button, including hold and drag |
-| Pad swipe | Fine movement while pointing |
+| Pad swipe | Fine movement; live in both modes |
 | Volume + / − | Previous / next slide (PageUp / PageDown) |
 
 The tray icon letter shows the mode (P/M); its color shows state: gray idle,
@@ -117,6 +117,8 @@ Each physical control can take any listed action, including right/middle click,
 F5, Escape, B, arrows, Space, volume, clutch, reset or Off. Keyboard actions
 fire once per press, mouse actions support holding. Mode / reset combines a
 short and a long press. Try mapping Volume + to right click for desktop use.
+Pad swipe moves in Presenter without holding App; check **Clutch pad swipe**
+to gate it by the clutch again.
 The tray mode switch is available even if Home is remapped. Close hides the
 window when a tray is available. GNOME may require AppIndicator support.
 Without a tray leave the window minimized. Quit exits completely.

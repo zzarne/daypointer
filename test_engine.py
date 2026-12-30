@@ -40,9 +40,25 @@ class Tests(unittest.TestCase):
         self.send(0, (0, 50, 0), count=8)
         self.assertFalse(self.log)
         self.send(4, (0, 50, 0), count=2)
-        self.assertEqual(self.log, [('move', (-12, 0))])
+        self.assertEqual(self.log, [('move', (-12, 0))] * 2)
         self.send(0, (0, 50, 0))
-        self.assertEqual(len(self.log), 1)
+        self.assertEqual(len(self.log), 2)
+
+    def test_touch_presenter(self):
+        self.send(count=42)
+        self.send(0, touch=(30, 40))
+        self.send(0, touch=(32, 38))
+        self.assertEqual(self.log, [('move', (6, -6))])
+
+    def test_pad_clutch_option(self):
+        self.e = Engine(lambda *a: self.log.append(a), pad_clutch=True)
+        self.send(count=42)
+        self.send(0, touch=(30, 40))
+        self.send(0, touch=(32, 38))
+        self.assertFalse(self.log)
+        self.send(4, touch=(32, 38))
+        self.send(4, touch=(34, 38))
+        self.assertEqual(self.log, [('move', (6, 0))])
 
     def test_reset(self):
         self.send(count=42)
