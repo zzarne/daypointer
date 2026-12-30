@@ -26,6 +26,13 @@ from devices import Output, worker, diagnose, MAC
 from engine import Engine, ACTIONS, DEFAULT, MOUSE, BUTTONS, combined
 
 LOW = 20  # battery percent at which the tray icon shows a low badge
+BIND_TIPS = {
+    "Pad": "Pad press: hold = left button including drag; pad swipe = fine movement.",
+    "Home": "Home tap cycles profiles; hold 0.75 s freezes and relearns the gyro bias.",
+    "App": "Clutch (dash): gates pointing per Clutch gyro / Clutch pad swipe.",
+    "Volume +": "Previous slide (KEY_PAGEUP) by default.",
+    "Volume -": "Next slide (KEY_PAGEDOWN) by default.",
+}
 CONFIG_VERSION = 2  # ini without this exact version is refused and reseeded
 SHORT = {"held": "OS holds", "searching": "Searching", "connected": "Connected"}
 
@@ -206,6 +213,7 @@ class Panel(QWidget):
                 self.pending = (address, inspect)
         self.form = QFormLayout(self)
         self.state = QLabel("Pair in Bluetooth settings, then choose a controller.")
+        self.state.setToolTip("Connection state and battery; line two carries details.")
         self.state.setWordWrap(True)
         self.state.setTextFormat(Qt.TextFormat.PlainText)
         # Reserve exactly two lines: wrapping or message changes must not shift
@@ -238,6 +246,8 @@ class Panel(QWidget):
             box.addItems(ACTIONS)
             box.setCurrentText(default)
             pf.addRow(name, box)
+            if BIND_TIPS.get(name):
+                self.label_tip(pf, BIND_TIPS[name])
             self.bind[name] = box
         self.load_bindings(self.profile)
         self.clutch_gyro = QCheckBox("Clutch gyro")
@@ -299,18 +309,20 @@ class Panel(QWidget):
         for button in tools:
             row.addWidget(button)
         gf.addRow("Bluetooth address", row)
-        self.speed = self.spin("Speed (px/°)", "speed", 24, 1, 100, gf)
-        self.speed.setToolTip("Pointer pixels per degree of gyro rotation.")
-        self.dead = self.spin("Dead zone (°/s)", "dead", 1.5, 0, 12, gf)
-        self.dead.setToolTip("Gyro below this rate counts as still: removes drift and jitter.")
-        self.ctol = self.spin("Calibration tol (°/s)", "ctol", 4, 2, 16, gf)
-        self.ctol.setToolTip("How still the hold-still calibration window must "
-                             "be to accept a new gyro bias.")
+        self.label_tip(gf, "Controller MAC address; the reload button lists paired devices.")
+        self.speed = self.spin("Speed (px/°)", "speed", 24, 1, 100, gf,
+                               tip="Pointer pixels per degree of gyro rotation.")
+        self.dead = self.spin("Dead zone (°/s)", "dead", 1.5, 0, 12, gf,
+                              tip="Gyro below this rate counts as still: removes drift and jitter.")
+        self.ctol = self.spin("Calibration tol (°/s)", "ctol", 4, 2, 16, gf,
+                              tip="How still the hold-still calibration window must "
+                                  "be to accept a new gyro bias.")
         self.axis = QComboBox()
         self.axis.addItems(["Y", "Z"])
         self.axis.setCurrentText(self.store.value("axis", "Y"))
         self.axis.setToolTip("Which gyro axis drives horizontal pointer movement.")
         gf.addRow("Yaw axis", self.axis)
+        self.label_tip(gf, self.axis.toolTip())
         self.inv = []
         for axis in "XY":
             box = QCheckBox("Reverse gyro " + axis)
@@ -335,6 +347,7 @@ class Panel(QWidget):
         self.address.editTextChanged.connect(self.settings_changed)
         self.form.addRow(general)
         self.raw = QLabel("No readings")
+        self.raw.setToolTip("Gyro, pad and button mask (fixed pitch) plus the last action.")
         self.raw.setWordWrap(True)
         # Fixed pitch: the padded readings are only pixel-stable in it
         # (proportional fonts make spaces narrower than a minus sign).
@@ -376,12 +389,22 @@ class Panel(QWidget):
         self.timer.timeout.connect(self.poll)
         self.timer.start(12)
 
-    def spin(self, label, name, default, low, high, form=None):
+    @staticmethod
+    def label_tip(form, tip):
+        """Tooltip for the label of the row just added."""
+        item = form.itemAt(form.rowCount() - 1, QFormLayout.ItemRole.LabelRole)
+        if item is not None and item.widget():
+            item.widget().setToolTip(tip)
+
+    def spin(self, label, name, default, low, high, form=None, tip=""):
         box = QDoubleSpinBox()
         box.setRange(low, high)
         box.setSingleStep(.5)
         box.setValue(self.store.value(name, default, type=float))
         (form or self.form).addRow(label, box)
+        if tip:
+            box.setToolTip(tip)
+            self.label_tip(form or self.form, tip)
         return box
 
     def row(self, *items, form=None):

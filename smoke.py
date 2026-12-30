@@ -20,6 +20,9 @@ with tempfile.TemporaryDirectory() as home:
     panel = Panel(True)
     panel.show()
     app.processEvents()
+    from PyQt6.QtWidgets import QLabel
+    pad_lab = next(w for w in panel.findChildren(QLabel) if w.text() == "Pad")
+    assert pad_lab.toolTip() and panel.speed.toolTip() and panel.state.toolTip()
     panel.activate(panel.tray.ActivationReason.Trigger)
     assert not panel.isVisible()
     panel.activate(panel.tray.ActivationReason.Trigger)
