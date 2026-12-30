@@ -38,6 +38,12 @@ with tempfile.TemporaryDirectory() as home:
         panel.pad_clutch.setChecked(True)  # per-profile gating follows the engine
         assert panel.engine.pad_clutch and not panel.engine.clutch_gyro
         panel.pad_clutch.setChecked(False)
+        panel.store.setValue("Mouse/000010", "Space")
+        panel.apply_profile("Mouse")
+        assert panel.engine.combos == {2: "Space"}
+        panel.apply_profile("Presenter")
+        assert not panel.engine.combos
+        panel.apply_profile("Mouse")
         panel.add_tab.click()
         assert panel.profile == "Profile 1" and panel.tabs.count() == 3
         with patch("daypointer.QMessageBox.question",

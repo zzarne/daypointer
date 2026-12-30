@@ -133,6 +133,39 @@ class Tests(unittest.TestCase):
         self.send(accel=(0., 0., 1.))
         self.assertEqual(self.log, [('Left click', True), ('Left click', False)])
 
+    def test_combo(self):
+        self.e.bindings = dict(DEFAULT, Pad="Off", **{"Volume +": "Off"})
+        self.e.combos = {0b010001: "Right click"}
+        self.send()
+        self.send(1)  # Pad alone: both individual bindings are Off
+        self.send(17)  # + Volume +: combo matches
+        self.send(1)
+        self.assertEqual(self.log, [('Right click', True), ('Right click', False)])
+
+    def test_combo_specificity(self):
+        self.e.bindings = dict(DEFAULT, Pad="Off", **{"Volume +": "Off"})
+        self.e.combos = {0b000001: "Left click", 0b010001: "Right click"}
+        self.send()
+        self.send(1)  # Pad alone: the 1-bit combo
+        self.send(17)  # Both held: the 2-bit combo wins
+        self.send(1)  # Back to the 1-bit combo
+        self.send(0)
+        self.assertEqual(self.log, [('Left click', True), ('Left click', False),
+                                    ('Right click', True), ('Right click', False),
+                                    ('Left click', True), ('Left click', False)])
+
+    def test_combo_precedence(self):
+        self.e.bindings = dict(DEFAULT, **{"Volume +": "Off"})
+        self.e.combos = {0b010001: "Right click"}
+        self.send()
+        self.send(1)  # Pad alone: its individual binding fires
+        self.send(17)  # Combo wins and suppresses the covered Left click
+        self.send(1)  # Combo gone: individual resumes
+        self.send(0)
+        self.assertEqual(self.log, [('Left click', True), ('Left click', False),
+                                    ('Right click', True), ('Right click', False),
+                                    ('Left click', True), ('Left click', False)])
+
     def test_touch(self):
         self.e = Engine(lambda *a: self.log.append(a), clutch_gyro=True)
         self.send()

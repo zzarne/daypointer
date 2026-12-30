@@ -62,12 +62,19 @@ def combined(s):
 
 
 class Engine:
-    """Emit (action, pressed), ('move', (dx, dy)) or ('cycle', True). Seconds."""
+    """Emit (action, pressed), ('move', (dx, dy)) or ('cycle', True). Seconds.
+
+    combos: {mask int -> action}. A combo is active while every bit of its
+    mask is in the pressed set; among matching combos only the most specific
+    (largest popcount, ties in config order) emits, and it suppresses the
+    individual bindings of the buttons its mask covers.
+    """
     def __init__(self, emit, bindings=None, clutch_gyro=False, speed=24,
                  dead=1.5, yaw=1, invert_x=False, invert_y=False, tol=4, bias=None,
-                 pad_clutch=False):
+                 pad_clutch=False, combos=None):
         self.emit = emit
         self.bindings = bindings or DEFAULT
+        self.combos = combos or {}
         self.clutch_gyro = clutch_gyro
         self.speed, self.dead, self.yaw = speed, dead, yaw
         self.tol = tol
@@ -145,8 +152,15 @@ class Engine:
             self.armed = not buttons
             return
         # The virtual Upside button joins the physical bits, so combos can use it.
+        # Most specific combo wins; it suppresses the covered buttons'
+        # individual bindings (ties among combos: config order).
+        best = max((m for m in self.combos if m & ~buttons == 0),
+                   key=lambda m: bin(m).count("1"), default=None)
         current = Counter(self.bindings[name] for i, name in enumerate(BUTTONS)
-                          if buttons & (1 << i))
+                          if buttons & (1 << i) and not (best or 0) & (1 << i)
+                          and self.bindings[name] != "Off")
+        if best is not None:
+            current[self.combos[best]] += 1
         if self.hold is not None and now - self.hold >= .75:
             self.hold = None
             self.calibrate()

@@ -100,10 +100,11 @@ def tool_icon(kind):
     return QIcon(pic)
 
 class Panel(QWidget):
-    def __init__(self, inspect=False, autostart=True):
+    def __init__(self, inspect=False, autostart=True, debug=False):
         super().__init__()
         self.setWindowTitle("DayPointer")
         self.setMinimumWidth(420)
+        self.debug = debug
         self.store = QSettings("DayPointer", "DayPointer")
         self.engine = self.output = self.thread = None
         self.pending = False
@@ -390,7 +391,7 @@ class Panel(QWidget):
         self.apply_profile(self.profiles[(index + 1) % len(self.profiles)])
 
     def apply_profile(self, name):
-        """Switch the active profile: flush combos, reload them, retune engine."""
+        """Switch the active profile: flush held keys, reload, retune engine."""
         if name not in self.profiles:
             return
         self.save_bindings()
@@ -411,6 +412,7 @@ class Panel(QWidget):
                                for k in DEFAULT}
             engine.clutch_gyro = self.clutch_gyro.isChecked()
             engine.pad_clutch = self.pad_clutch.isChecked()
+            engine.combos = self.load_combos(name)
             # Flush held mouse keys without release()'s disarm/wake reset.
             for action in list(engine.down):
                 if action in MOUSE:
@@ -424,6 +426,14 @@ class Panel(QWidget):
     def load_bindings(self, name):
         for key, box in self.bind.items():
             box.setCurrentText(self.store.value(f"{name}/{key}", DEFAULT[key]))
+
+    def load_combos(self, name):
+        """{mask int -> action} from the profile's <mask>=<action> keys."""
+        self.store.beginGroup(name)
+        combos = {int(key, 2): self.store.value(key)
+                  for key in self.store.childKeys() if re.fullmatch(r"[01]+", key)}
+        self.store.endGroup()
+        return combos
 
     def save_bindings(self):
         for key, box in self.bind.items():
@@ -573,7 +583,7 @@ class Panel(QWidget):
         self.testing = test
         self.action = "—"
         if not test:
-            self.output = Output()
+            self.output = Output(self.debug)
         try:
             bias = [float(v) for v in str(self.store.value("bias", "")).split(",") if v.strip()]
         except ValueError:
@@ -581,7 +591,7 @@ class Panel(QWidget):
         self.engine = Engine(self.send, bindings, gyro, speed, dead,
                              1 + self.axis.currentIndex(), x, y,
                              tol=ctol, bias=bias if len(bias) == 3 else None,
-                             pad_clutch=pc)
+                             pad_clutch=pc, combos=self.load_combos(self.profile))
         self.events = queue.SimpleQueue()
         self.cancel = threading.Event()
         self.thread = threading.Thread(target=worker, args=(address, self.events, self.cancel),
@@ -704,6 +714,8 @@ if __name__ == "__main__":
     parser.add_argument("--diagnose", action="store_true", help="print hints and exit")
     parser.add_argument("--no-start", action="store_true",
                         help="wait for an explicit start even if configured")
+    parser.add_argument("--debug", action="store_true",
+                        help="print every uevent written, one per line")
     args = parser.parse_args()
     if args.diagnose:
         diagnose(args.inspect, saved_address())
@@ -732,7 +744,7 @@ if __name__ == "__main__":
         app.quit()
 
     signal.signal(signal.SIGINT, on_sigint)
-    panel = Panel(args.inspect, autostart=autostart)
+    panel = Panel(args.inspect, autostart=autostart, debug=args.debug)
     if not (autostart and QSystemTrayIcon.isSystemTrayAvailable()):
         panel.show()
     diagnose(args.inspect, panel.store.value("address", ""))

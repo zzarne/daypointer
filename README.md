@@ -128,6 +128,14 @@ fire once per press, mouse actions support holding. Cycle profiles / reset
 combines a short and a long press. Try mapping Volume + to right click for
 desktop use. Pad swipe moves with Clutch gyro without holding App; check
 **Clutch pad swipe** to gate it by the clutch again.
+
+**Combos** live in the profile section as `<mask>=<action>` keys. The mask is
+the button string from the readings, MSB-first (Upside…Pad): `010001=Right
+click` fires Right click while Volume + and Pad are held — state-based, no
+timeout. Among overlapping combos the most specific (largest popcount, ties in
+config order) wins alone and suppresses the individual bindings of the
+buttons its mask covers; a member pressed early, before any combo matches,
+still fires its individual binding first.
 The tab row and the tray's **Next profile** action switch profiles even if
 Home is remapped. Close hides the window when a tray is available. GNOME may
 require AppIndicator support. Without a tray leave the window minimized.

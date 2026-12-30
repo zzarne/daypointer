@@ -70,8 +70,9 @@ async def _held(address):
 
 
 class Output:
-    def __init__(self):
+    def __init__(self, debug=False):
         from evdev import UInput, ecodes as e
+        self.debug = debug
         self.e = e
         self.mouse = {k: getattr(e, "BTN_" + v) for k, v in MOUSE.items()}
         self.keys = {k: getattr(e, "KEY_" + v) for k, v in KEYS.items()}
@@ -91,6 +92,10 @@ class Output:
 
     def send(self, action, value):
         e = self.e
+        if self.debug:
+            detail = str(value) if action == "move" else \
+                f"{action} {'down' if value else 'up'}"
+            print("uevent: " + detail, file=sys.stderr)
         if action == "move":
             for code, n in zip((e.REL_X, e.REL_Y), value):
                 if n:
