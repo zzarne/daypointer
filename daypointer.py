@@ -547,7 +547,9 @@ class Panel(QWidget):
                             self.store.value(f"{name}/clutch_gyro", False, type=bool))
         self.store.setValue(f"{new}/pad_clutch",
                             self.store.value(f"{name}/pad_clutch", False, type=bool))
-        for key in [*DEFAULT, "clutch_gyro", "pad_clutch"]:
+        for key in self.combo_keys(name):
+            self.store.setValue(f"{new}/{key}", self.store.value(f"{name}/{key}"))
+        for key in [*self.combo_keys(name), *DEFAULT, "clutch_gyro", "pad_clutch"]:
             self.store.remove(f"{name}/{key}")
         self.profiles[self.profiles.index(name)] = new
         if self.profile == name:

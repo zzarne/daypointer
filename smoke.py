@@ -123,6 +123,13 @@ with tempfile.TemporaryDirectory() as home:
                    return_value=QMessageBox.StandardButton.Yes):
             panel.delete_profile("Profile 1")
         assert panel.profile == "Mouse" and panel.tabs.count() == 2
+        # Renaming moves the profile's combos along with its bindings.
+        with patch("daypointer.QInputDialog.getText", return_value=("Game", True)):
+            panel.rename_profile("Mouse")
+        assert "Game/010010" in panel.store.allKeys()
+        assert "Mouse/010010" not in panel.store.allKeys()
+        assert sorted(panel.combo_masks()) == \
+            ["000010", "010001", "010010", "011001"]
         panel.stop()
         output.assert_not_called()
     with patch("evdev.UInput") as ui:
@@ -136,7 +143,7 @@ with tempfile.TemporaryDirectory() as home:
     conf = os.path.join(home, "DayPointer", "DayPointer.conf")
     with open(conf, encoding="utf-8") as f:
         text = f.read()
-    assert 'config_version=2' in text and 'profile_order="Mouse,Presenter"' in text
+    assert 'config_version=2' in text and 'profile_order="Game,Presenter"' in text
     assert "[Presenter]" in text and "clutch_gyro=true" in text
     assert "011001=Off" in text and "000010=KEY_SPACE" in text
     del panel
