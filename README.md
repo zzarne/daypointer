@@ -101,7 +101,7 @@ shared hosts. To undo, remove only the files you added and reboot.
 | Hold Home 0.75 s | Freeze and relearn gyro bias. Hold still until Ready |
 | App (dash) | Clutch: with Clutch gyro on, hold to point; with it off, hold to freeze |
 | Pad press | Left button, including hold and drag |
-| Upside (virtual) | Not a GPIO: held while accel Y < −0.5 g, i.e. the device is clearly upside down. Joinable in combos |
+| Upside (virtual) | Not a GPIO and not individually bindable: held while accel Y < −0.5 g, i.e. the device is clearly upside down. Include it in combos |
 | Pad swipe | Fine movement; live unless gated by Clutch gyro / Clutch pad swipe |
 | Volume + / − | Previous / next slide (KEY_PAGEUP / KEY_PAGEDOWN) |
 
@@ -132,10 +132,12 @@ desktop use. Pad swipe moves with Clutch gyro without holding App; check
 **Combos** live in the profile section as `<mask>=<action>` keys. The mask is
 the button string from the readings, MSB-first (Upside…Pad): `010001=Right
 click` fires Right click while Volume + and Pad are held — state-based, no
-timeout. Among overlapping combos the most specific (largest popcount, ties in
-config order) wins alone and suppresses the individual bindings of the
-buttons its mask covers; a member pressed early, before any combo matches,
-still fires its individual binding first.
+timeout. **Add combo** in the Profiles group records every button bit pressed
+during a two-second window that opens with the first button press (virtual
+Upside counts; Cancel aborts) and stores it with action Off. Among overlapping combos the most specific
+(largest popcount, ties in config order) wins alone and suppresses the
+individual bindings of the buttons its mask covers; a member pressed early,
+before any combo matches, still fires its individual binding first.
 The tab row and the tray's **Next profile** action switch profiles even if
 Home is remapped. Close hides the window when a tray is available. GNOME may
 require AppIndicator support. Without a tray leave the window minimized.

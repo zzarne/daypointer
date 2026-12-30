@@ -12,7 +12,7 @@ BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +", "Upside")
 CYCLE = "Cycle profiles / reset"
 DEFAULT = {"Pad": "Left click", "Home": CYCLE, "App": "Clutch",
            "Volume -": "KEY_PAGEDOWN (next slide)",
-           "Volume +": "KEY_PAGEUP (previous slide)", "Upside": "Off"}
+           "Volume +": "KEY_PAGEUP (previous slide)"}
 FLIP_G = -.5  # virtual Upside button: accel Y below -0.5 g = clearly upside down
 KEYS = {"KEY_PAGEDOWN (next slide)": "PAGEDOWN",
         "KEY_PAGEUP (previous slide)": "PAGEUP",
@@ -83,6 +83,7 @@ class Engine:
         self.down = Counter()
         self.tick = self.last = self.hold = None
         self.armed = False
+        self.buttons = None
         self.calibrate()
         if bias and len(bias) == 3:
             self.bias = [float(b) for b in bias]
@@ -156,9 +157,11 @@ class Engine:
         # individual bindings (ties among combos: config order).
         best = max((m for m in self.combos if m & ~buttons == 0),
                    key=lambda m: bin(m).count("1"), default=None)
-        current = Counter(self.bindings[name] for i, name in enumerate(BUTTONS)
+        self.buttons = buttons
+        current = Counter(self.bindings.get(name, "Off")
+                          for i, name in enumerate(BUTTONS)
                           if buttons & (1 << i) and not (best or 0) & (1 << i)
-                          and self.bindings[name] != "Off")
+                          and self.bindings.get(name, "Off") != "Off")
         if best is not None:
             current[self.combos[best]] += 1
         if self.hold is not None and now - self.hold >= .75:

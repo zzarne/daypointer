@@ -17,9 +17,9 @@ import time
 from PyQt6.QtCore import QLockFile, QPointF, QSettings, QTimer, QSize, Qt
 from PyQt6.QtGui import QIcon, QPainter, QPen, QPolygonF, QColor, QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboBox,
-                             QCheckBox, QFormLayout, QHBoxLayout, QTabBar, QGroupBox,
-                             QSystemTrayIcon, QMenu, QDoubleSpinBox, QMessageBox,
-                             QInputDialog)
+                             QCheckBox, QFormLayout, QHBoxLayout, QVBoxLayout,
+                             QTabBar, QGroupBox, QSystemTrayIcon, QMenu,
+                             QDoubleSpinBox, QMessageBox, QInputDialog, QDialog)
 from devices import Output, worker, diagnose, MAC
 from engine import Engine, ACTIONS, DEFAULT, MOUSE, BUTTONS, combined
 
@@ -99,12 +99,62 @@ def tool_icon(kind):
     p.end()
     return QIcon(pic)
 
+
+class ComboDialog(QDialog):
+    """Records every button bit pressed during a two-second window.
+
+    The window opens with the first non-zero mask; Cancel aborts recording.
+    """
+
+    def __init__(self, panel, parent=None):
+        super().__init__(parent)
+        self.panel = panel
+        self.acc = 0
+        self.seen = 0
+        self.started = False
+        self.cancelled = False
+        self.result_mask = 0
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Press the combination members within two\n"
+                                "seconds (first press opens the window).\n"
+                                "Virtual Upside counts."))
+        row = QHBoxLayout()
+        row.addStretch()
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.cancel)
+        row.addWidget(cancel)
+        layout.addLayout(row)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(50)
+
+    def tick(self):
+        mask = self.panel.engine.buttons if self.panel.engine else 0
+        if not mask:
+            return
+        if not self.started:
+            self.started = True
+            QTimer.singleShot(2000, self.finish)
+        self.acc |= mask
+        self.seen += 1
+
+    def cancel(self):
+        self.timer.stop()
+        self.cancelled = True
+        self.reject()
+
+    def finish(self):
+        self.timer.stop()
+        self.result_mask = self.acc if self.seen else 0
+        self.accept()
+
 class Panel(QWidget):
     def __init__(self, inspect=False, autostart=True, debug=False):
         super().__init__()
         self.setWindowTitle("DayPointer")
         self.setMinimumWidth(420)
         self.debug = debug
+        self.mute = False
         self.store = QSettings("DayPointer", "DayPointer")
         self.engine = self.output = self.thread = None
         self.pending = False
@@ -166,6 +216,9 @@ class Panel(QWidget):
         pr.addWidget(self.clutch_gyro)
         pr.addWidget(self.pad_clutch)
         pr.addStretch()
+        add_combo = QPushButton("Add combo")
+        add_combo.clicked.connect(self.add_combo)
+        pr.addWidget(add_combo)
         reset_btn = QPushButton("Reset bindings")
         reset_btn.clicked.connect(self.defaults)
         pr.addWidget(reset_btn)
@@ -330,6 +383,25 @@ class Panel(QWidget):
             menu.addAction("Delete", lambda: self.delete_profile(name))
         menu.exec(self.tabs.mapToGlobal(pos))
 
+    def add_combo(self):
+        dialog = ComboDialog(self, self)
+        self.mute = True  # recording must not write uevents
+        dialog.exec()
+        self.mute = False
+        if dialog.cancelled:
+            return
+        mask = dialog.result_mask
+        if not mask:
+            QMessageBox.warning(self, "Add combo",
+                                "No combination held (and running?).")
+            return
+        key = f"{mask:0{len(BUTTONS)}b}"
+        self.store.setValue(f"{self.profile}/{key}", "Off")
+        if self.engine:
+            self.engine.combos = self.load_combos(self.profile)
+        QMessageBox.information(self, "Add combo",
+                                f"Combo {key} (Off) added to {self.profile}.")
+
     def add_profile(self):
         used = {p.casefold() for p in self.profiles}
         n = 1
@@ -361,7 +433,9 @@ class Panel(QWidget):
                             self.store.value(f"{name}/clutch_gyro", False, type=bool))
         self.store.setValue(f"{new}/pad_clutch",
                             self.store.value(f"{name}/pad_clutch", False, type=bool))
-        for key in [*DEFAULT, "clutch_gyro", "pad_clutch"]:
+        for key in self.combo_keys(name):
+            self.store.setValue(f"{new}/{key}", self.store.value(f"{name}/{key}"))
+        for key in [*self.combo_keys(name), *DEFAULT, "clutch_gyro", "pad_clutch"]:
             self.store.remove(f"{name}/{key}")
         self.profiles[self.profiles.index(name)] = new
         if self.profile == name:
@@ -378,7 +452,7 @@ class Panel(QWidget):
                                 | QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
-        for key in [*DEFAULT, "clutch_gyro", "pad_clutch"]:
+        for key in [*self.combo_keys(name), *DEFAULT, "clutch_gyro", "pad_clutch"]:
             self.store.remove(f"{name}/{key}")
         self.profiles.remove(name)
         if self.profile == name:
@@ -427,13 +501,16 @@ class Panel(QWidget):
         for key, box in self.bind.items():
             box.setCurrentText(self.store.value(f"{name}/{key}", DEFAULT[key]))
 
+    def combo_keys(self, name):
+        self.store.beginGroup(name)
+        keys = [k for k in self.store.childKeys() if re.fullmatch(r"[01]+", k)]
+        self.store.endGroup()
+        return keys
+
     def load_combos(self, name):
         """{mask int -> action} from the profile's <mask>=<action> keys."""
-        self.store.beginGroup(name)
-        combos = {int(key, 2): self.store.value(key)
-                  for key in self.store.childKeys() if re.fullmatch(r"[01]+", key)}
-        self.store.endGroup()
-        return combos
+        return {int(k, 2): self.store.value(f"{name}/{k}")
+                for k in self.combo_keys(name)}
 
     def save_bindings(self):
         for key, box in self.bind.items():
@@ -599,6 +676,8 @@ class Panel(QWidget):
         self.thread.start()
 
     def send(self, action, value):
+        if self.mute:
+            return
         if action == "cycle":
             if value:
                 self.cycle_profile()

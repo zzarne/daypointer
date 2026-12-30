@@ -166,6 +166,12 @@ class Tests(unittest.TestCase):
                                     ('Right click', True), ('Right click', False),
                                     ('Left click', True), ('Left click', False)])
 
+    def test_upside_unbound(self):
+        self.send()
+        self.send(accel=(0., -1., 0.))  # virtual bit pressed, no Upside binding
+        self.send(0, accel=(0., -1., 0.))
+        self.assertFalse(self.log)
+
     def test_touch(self):
         self.e = Engine(lambda *a: self.log.append(a), clutch_gyro=True)
         self.send()
