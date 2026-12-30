@@ -10,6 +10,7 @@ BATTERY = "00002a19-0000-1000-8000-00805f9b34fb"  # standard Battery Level, %
 # Wire bit order from least significant bit. Keep independent of UI order.
 BUTTONS = ("Pad", "Home", "App", "Volume -", "Volume +", "Upside")
 CYCLE = "Cycle profiles / reset"
+TOGGLE = "Toggle config"
 DEFAULT = {"Pad": "Left click", "Home": CYCLE, "App": "Clutch",
            "Volume +": "KEY_PAGEUP (previous slide)",
            "Volume -": "KEY_PAGEDOWN (next slide)"}
@@ -27,7 +28,7 @@ KEYS = {"KEY_PAGEDOWN (next slide)": "PAGEDOWN",
         "KEY_VOLUMEUP (volume +)": "VOLUMEUP",
         "KEY_VOLUMEDOWN (volume -)": "VOLUMEDOWN"}
 MOUSE = {"Left click": "LEFT", "Right click": "RIGHT", "Middle click": "MIDDLE"}
-ACTIONS = ["Off", "Clutch", CYCLE, "Reset", *MOUSE, *KEYS]
+ACTIONS = ["Off", "Clutch", CYCLE, "Reset", TOGGLE, *MOUSE, *KEYS]
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,8 @@ class Engine:
                 self.clear_motion()
         elif action == "Reset" and pressed:
             self.calibrate()
+        elif action == TOGGLE and pressed:
+            self.emit("toggle", True)
 
     def learn(self, gyro):
         # Only accept a sustained, near-stationary window. Track slow bias changes.

@@ -121,11 +121,12 @@ Select another yaw axis if sideways rotation does little while rolling moves
 the pointer. Reverse X or Y as needed. Speed is before desktop acceleration.
 
 Each physical control can take any listed action: internal ones (Off = no
-action, Clutch, cycle/reset, mouse clicks) and `KEY_*` symbols naming what
-the kernel actually receives, with the intent in brackets where it helps
-(slide show, blank screen, volume). Keyboard actions
+action, Clutch, cycle/reset, toggle config, mouse clicks) and `KEY_*`
+symbols naming what the kernel actually receives, with the intent in
+brackets where it helps (slide show, blank screen, volume). Keyboard actions
 fire once per press, mouse actions support holding. Cycle profiles / reset
-combines a short and a long press. Try mapping Volume + to right click for
+combines a short and a long press. Toggle config shows or hides the
+settings window, like a tray click. Try mapping Volume + to right click for
 desktop use. Pad swipe moves with Clutch gyro without holding App; check
 **Clutch pad swipe** to gate it by the clutch again.
 

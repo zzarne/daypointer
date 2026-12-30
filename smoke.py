@@ -24,6 +24,11 @@ with tempfile.TemporaryDirectory() as home:
     assert not panel.isVisible()
     panel.activate(panel.tray.ActivationReason.Trigger)
     assert panel.isVisible()
+    assert panel.bind["Pad"].findText("Toggle config") >= 0
+    panel.send("toggle", True)
+    assert not panel.isVisible()
+    panel.send("toggle", True)
+    assert panel.isVisible()
     app.processEvents()
     assert panel.combo_masks() == ["010010", "011001"]
     assert "Mouse/010010" in panel.store.allKeys()  # stray joined the profiles

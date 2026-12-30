@@ -841,6 +841,10 @@ class Panel(QWidget):
             if value:
                 self.cycle_profile()
             return
+        if action == "toggle":
+            if value:
+                self.toggle_window()
+            return
         if self.output:
             self.output.send(action, value)
         if value:
@@ -914,11 +918,14 @@ class Panel(QWidget):
         if old != self.state.text():
             self.refresh()
 
+    def toggle_window(self):
+        self.hide() if self.isVisible() else self.reveal()
+
     def activate(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
             # Toggle: close the settings again when a tray click happens
             # while they are open.
-            self.hide() if self.isVisible() else self.reveal()
+            self.toggle_window()
 
     def reveal(self):
         self.showNormal()

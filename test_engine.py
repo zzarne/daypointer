@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Arne Zellentin
 # SPDX-License-Identifier: GPL-3.0-or-later
 import unittest
-from engine import Engine, Sample, decode, DEFAULT
+from engine import Engine, Sample, decode, DEFAULT, TOGGLE
 
 
 class Tests(unittest.TestCase):
@@ -125,6 +125,13 @@ class Tests(unittest.TestCase):
         for m in [0, 1, 5, 4, 0]:
             self.send(m)
         self.assertEqual(self.log, [('Left click', True), ('Left click', False)])
+
+    def test_toggle_config(self):
+        self.e.bindings = dict(DEFAULT, Pad=TOGGLE)
+        self.send(0)  # arm
+        self.send(1)
+        self.send(0)
+        self.assertEqual(self.log, [("toggle", True)])
 
     def test_upside(self):
         self.e.bindings = dict(DEFAULT, Upside="Left click")
