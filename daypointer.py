@@ -26,6 +26,20 @@ from devices import Output, worker, diagnose, MAC
 from engine import Engine, ACTIONS, DEFAULT, MOUSE, BUTTONS, combined
 
 LOW = 20  # battery percent at which the tray icon shows a low badge
+TOGGLES = ["clutch_gyro", "pad_clutch", "clutch_upright"]
+TOGGLE_LABELS = {"clutch_gyro": "Clutch gyro", "pad_clutch": "Clutch pad swipe",
+                 "clutch_upright": "Clutch upright"}
+TOGGLE_TIPS = {
+    "clutch_gyro": "Hold the clutch binding to gate pointing: on = gyro live while "
+                   "held, frozen while released; off = live while released, frozen "
+                   "while held.",
+    "pad_clutch": "Gate pad-swipe movement by the clutch: on = swipes move only "
+                 "while the clutch binding is held; off = swipes move freely.",
+    "clutch_upright": "Treat upside-down as a second held clutch: mouse mode freezes "
+                      "the gyro while upside down, presenter mode moves. Upside "
+                      "combos are unaffected.",
+}
+PER_PROFILE = [*DEFAULT, *TOGGLES]
 BIND_TIPS = {
     "Pad": "Pad press: hold = left button including drag; pad swipe = fine movement.",
     "Home": "Home tap cycles profiles; hold 0.75 s freezes and relearns the gyro bias.",
@@ -250,33 +264,19 @@ class Panel(QWidget):
                 self.label_tip(pf, BIND_TIPS[name])
             self.bind[name] = box
         self.load_bindings(self.profile)
-        self.clutch_gyro = QCheckBox("Clutch gyro")
-        self.clutch_gyro.setToolTip(
-            "Hold the clutch binding to gate pointing: on = gyro live while "
-            "held, frozen while released; off = live while released, frozen "
-            "while held.")
-        self.clutch_gyro.setChecked(
-            bool(self.store.value(f"{self.profile}/clutch_gyro", False, type=bool)))
-        self.clutch_gyro.toggled.connect(self.settings_changed)
-        self.pad_clutch = QCheckBox("Clutch pad swipe")
-        self.pad_clutch.setToolTip(
-            "Gate pad-swipe movement by the clutch: on = swipes move only "
-            "while the clutch binding is held; off = swipes move freely.")
-        self.pad_clutch.setChecked(
-            bool(self.store.value(f"{self.profile}/pad_clutch", False, type=bool)))
-        self.pad_clutch.toggled.connect(self.settings_changed)
-        self.clutch_upright = QCheckBox("Clutch upright")
-        self.clutch_upright.setToolTip(
-            "Treat upside-down as a second held clutch: mouse mode freezes "
-            "the gyro while upside down, presenter mode moves. Upside "
-            "combos are unaffected.")
-        self.clutch_upright.setChecked(
-            bool(self.store.value(f"{self.profile}/clutch_upright", False, type=bool)))
-        self.clutch_upright.toggled.connect(self.settings_changed)
+        self.profile_boxes = {}
         pr = QHBoxLayout()
-        pr.addWidget(self.clutch_gyro)
-        pr.addWidget(self.pad_clutch)
-        pr.addWidget(self.clutch_upright)
+        for key in TOGGLES:
+            box = QCheckBox(TOGGLE_LABELS[key])
+            box.setToolTip(TOGGLE_TIPS[key])
+            box.setChecked(
+                bool(self.store.value(f"{self.profile}/{key}", False, type=bool)))
+            box.toggled.connect(self.settings_changed)
+            self.profile_boxes[key] = box
+            pr.addWidget(box)
+        self.clutch_gyro = self.profile_boxes["clutch_gyro"]
+        self.pad_clutch = self.profile_boxes["pad_clutch"]
+        self.clutch_upright = self.profile_boxes["clutch_upright"]
         pr.addStretch()
         reset_btn = QPushButton("Reset bindings")
         reset_btn.clicked.connect(self.defaults)
@@ -425,11 +425,7 @@ class Panel(QWidget):
             self.profile = "Mouse"
             self.store.setValue("config_version", CONFIG_VERSION)
             for name, gyro in (("Mouse", False), ("Presenter", True)):
-                for key, value in DEFAULT.items():
-                    self.store.setValue(f"{name}/{key}", value)
-                self.store.setValue(f"{name}/clutch_gyro", gyro)
-                self.store.setValue(f"{name}/pad_clutch", False)
-                self.store.setValue(f"{name}/clutch_upright", False)
+                self.seed_profile(name, gyro)
             self.save_order()
         else:
             self.profiles = order
@@ -439,6 +435,28 @@ class Panel(QWidget):
     def save_order(self):
         self.store.setValue("profile_order", ",".join(self.profiles))
         self.store.setValue("profile", self.profile)
+
+    def seed_profile(self, name, gyro=False):
+        """Every per-profile key in one place, so additions cannot be missed."""
+        for key, value in DEFAULT.items():
+            self.store.setValue(f"{name}/{key}", value)
+        for key in TOGGLES:
+            self.store.setValue(f"{name}/{key}", gyro if key == "clutch_gyro" else False)
+
+    def copy_profile(self, src, dst):
+        """QSettings has no section rename, so copying is the rename half."""
+        for key in PER_PROFILE:
+            if key in TOGGLES:
+                value = self.store.value(f"{src}/{key}", False, type=bool)
+            else:
+                value = self.store.value(f"{src}/{key}", DEFAULT[key])
+            self.store.setValue(f"{dst}/{key}", value)
+        for key in self.combo_keys(src):
+            self.store.setValue(f"{dst}/{key}", self.store.value(f"{src}/{key}"))
+
+    def drop_profile(self, name):
+        for key in [*self.combo_keys(name), *PER_PROFILE]:
+            self.store.remove(f"{name}/{key}")
 
     @staticmethod
     def clean_name(text):
@@ -569,11 +587,7 @@ class Panel(QWidget):
         while f"Profile {n}".casefold() in used:
             n += 1
         name = f"Profile {n}"
-        for key, value in DEFAULT.items():
-            self.store.setValue(f"{name}/{key}", value)
-        self.store.setValue(f"{name}/clutch_gyro", False)
-        self.store.setValue(f"{name}/pad_clutch", False)
-        self.store.setValue(f"{name}/clutch_upright", False)
+        self.seed_profile(name)
         self.profiles.append(name)
         self.profile = name
         self.save_order()
@@ -589,19 +603,8 @@ class Panel(QWidget):
             QMessageBox.warning(self, "Rename profile",
                                 "Empty, duplicate or invalid name (no / or ,).")
             return
-        for key in DEFAULT:
-            self.store.setValue(f"{new}/{key}", self.store.value(f"{name}/{key}", DEFAULT[key]))
-        self.store.setValue(f"{new}/clutch_gyro",
-                            self.store.value(f"{name}/clutch_gyro", False, type=bool))
-        self.store.setValue(f"{new}/pad_clutch",
-                            self.store.value(f"{name}/pad_clutch", False, type=bool))
-        self.store.setValue(f"{new}/clutch_upright",
-                            self.store.value(f"{name}/clutch_upright", False, type=bool))
-        for key in self.combo_keys(name):
-            self.store.setValue(f"{new}/{key}", self.store.value(f"{name}/{key}"))
-        for key in [*self.combo_keys(name), *DEFAULT, "clutch_gyro", "pad_clutch",
-                    "clutch_upright"]:
-            self.store.remove(f"{name}/{key}")
+        self.copy_profile(name, new)
+        self.drop_profile(name)
         self.profiles[self.profiles.index(name)] = new
         if self.profile == name:
             self.profile = new
@@ -617,8 +620,7 @@ class Panel(QWidget):
                                 | QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
-        for key in [*DEFAULT, "clutch_gyro", "pad_clutch"]:
-            self.store.remove(f"{name}/{key}")
+        self.drop_profile(name)
         self.profiles.remove(name)
         if self.profile == name:
             self.profile = self.profiles[0]
@@ -639,26 +641,17 @@ class Panel(QWidget):
         # Reload the toggles before load_bindings: its currentTextChanged
         # fires settings_changed, which would otherwise mirror the outgoing
         # profile's toggle state over the incoming profile's keys.
-        self.clutch_gyro.blockSignals(True)
-        self.clutch_gyro.setChecked(
-            bool(self.store.value(f"{name}/clutch_gyro", False, type=bool)))
-        self.pad_clutch.blockSignals(True)
-        self.pad_clutch.setChecked(
-            bool(self.store.value(f"{name}/pad_clutch", False, type=bool)))
-        self.clutch_upright.blockSignals(True)
-        self.clutch_upright.setChecked(
-            bool(self.store.value(f"{name}/clutch_upright", False, type=bool)))
-        self.clutch_gyro.blockSignals(False)
-        self.pad_clutch.blockSignals(False)
-        self.clutch_upright.blockSignals(False)
+        for key, box in self.profile_boxes.items():
+            box.blockSignals(True)
+            box.setChecked(bool(self.store.value(f"{name}/{key}", False, type=bool)))
+            box.blockSignals(False)
         self.load_bindings(name)
         engine = self.engine
         if engine:
             engine.bindings = {k: self.store.value(f"{name}/{k}", DEFAULT[k])
                                for k in DEFAULT}
-            engine.clutch_gyro = self.clutch_gyro.isChecked()
-            engine.pad_clutch = self.pad_clutch.isChecked()
-            engine.clutch_upright = self.clutch_upright.isChecked()
+            for key in TOGGLES:
+                setattr(engine, key, self.profile_boxes[key].isChecked())
             engine.combos = self.load_combos(name)
             # Flush held mouse keys without release()'s disarm/wake reset.
             for action in list(engine.down):
@@ -724,9 +717,8 @@ class Panel(QWidget):
     def settings_changed(self, *_):
         """Mirror widgets to store and engine; everything except the address."""
         self.save_bindings()
-        self.store.setValue(f"{self.profile}/clutch_gyro", self.clutch_gyro.isChecked())
-        self.store.setValue(f"{self.profile}/pad_clutch", self.pad_clutch.isChecked())
-        self.store.setValue(f"{self.profile}/clutch_upright", self.clutch_upright.isChecked())
+        for key, box in self.profile_boxes.items():
+            self.store.setValue(f"{self.profile}/{key}", box.isChecked())
         x, y = [box.isChecked() for box in self.inv]
         self.store.setValue("X", x)
         self.store.setValue("Y", y)
@@ -738,9 +730,8 @@ class Panel(QWidget):
         engine = self.engine
         if engine:
             engine.bindings = {k: b.currentText() for k, b in self.bind.items()}
-            engine.clutch_gyro = self.clutch_gyro.isChecked()
-            engine.pad_clutch = self.pad_clutch.isChecked()
-            engine.clutch_upright = self.clutch_upright.isChecked()
+            for key in TOGGLES:
+                setattr(engine, key, self.profile_boxes[key].isChecked())
             engine.speed = self.speed.value()
             engine.dead = self.dead.value()
             engine.tol = self.ctol.value()
@@ -863,12 +854,9 @@ class Panel(QWidget):
         self.conn = "searching"
         self.refresh()
         self.save_bindings()
-        gyro = self.clutch_gyro.isChecked()
-        pc = self.pad_clutch.isChecked()
-        gu = self.clutch_upright.isChecked()
-        self.store.setValue(f"{self.profile}/clutch_gyro", gyro)
-        self.store.setValue(f"{self.profile}/pad_clutch", pc)
-        self.store.setValue(f"{self.profile}/clutch_upright", gu)
+        toggles = {key: self.profile_boxes[key].isChecked() for key in TOGGLES}
+        for key, value in toggles.items():
+            self.store.setValue(f"{self.profile}/{key}", value)
         bindings = {k: b.currentText() for k, b in self.bind.items()}
         x, y = [b.isChecked() for b in self.inv]
         speed, dead, ctol = self.speed.value(), self.dead.value(), self.ctol.value()
@@ -884,11 +872,10 @@ class Panel(QWidget):
             bias = [float(v) for v in str(self.store.value("bias", "")).split(",") if v.strip()]
         except ValueError:
             bias = []
-        self.engine = Engine(self.send, bindings, gyro, speed, dead,
-                             1 + self.axis.currentIndex(), x, y,
+        self.engine = Engine(self.send, bindings, speed=speed, dead=dead,
+                             yaw=1 + self.axis.currentIndex(), invert_x=x, invert_y=y,
                              tol=ctol, bias=bias if len(bias) == 3 else None,
-                             pad_clutch=pc, combos=self.load_combos(self.profile),
-                             clutch_upright=gu)
+                             combos=self.load_combos(self.profile), **toggles)
         self.events = queue.SimpleQueue()
         self.cancel = threading.Event()
         self.thread = threading.Thread(target=worker, args=(address, self.events, self.cancel),
