@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """DayPointer desktop controls. Starts automatically when an address is configured."""
 import argparse
+import math
 import os
 import queue
 import re
@@ -13,8 +14,8 @@ import sys
 import threading
 import time
 
-from PyQt6.QtCore import QLockFile, QSettings, QTimer, QSize, Qt
-from PyQt6.QtGui import QIcon, QPainter, QColor, QPixmap
+from PyQt6.QtCore import QLockFile, QPointF, QSettings, QTimer, QSize, Qt
+from PyQt6.QtGui import QIcon, QPainter, QPen, QPolygonF, QColor, QPixmap
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QComboBox,
                              QCheckBox, QFormLayout, QHBoxLayout,
                              QSystemTrayIcon, QMenu, QDoubleSpinBox, QMessageBox)
@@ -42,6 +43,51 @@ def icon(presenting, color, battery=None):
         p.drawRoundedRect(37, 40, 20, 13, 3, 3)
         p.setBrush(QColor("white"))
         p.drawRect(58, 43, 3, 7)
+    p.end()
+    return QIcon(pic)
+
+
+def tool_icon(kind):
+    """Monochrome glyph for the address-row buttons; palette-aware color."""
+    pic = QPixmap(QSize(24, 24))
+    pic.fill(QColor("transparent"))
+    p = QPainter(pic)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    app = QApplication.instance()
+    color = app.palette().buttonText().color() if app else QColor("white")
+    pen = QPen(color)
+    pen.setWidthF(2.0)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    c, r = 12.0, 8.0
+    if kind == "reload":
+        # Qt arcs: point(a) = c + r(cos a, -sin a), positive span CCW on
+        # screen. Start 60/span -330 sweeps screen 300->270 (gap 12-1 h);
+        # head at screen 270 caps the sweep end, tangent clockwise.
+        p.drawArc(4, 4, 16, 16, 60 * 16, -330 * 16)
+        a = math.radians(270)
+        tip = (c + r * math.cos(a), c + r * math.sin(a))
+        tx, ty = -math.sin(a), math.cos(a)
+        nx, ny = math.cos(a), math.sin(a)
+        p1 = (tip[0] - 6.0 * tx + 2.2 * nx, tip[1] - 6.0 * ty + 2.2 * ny)
+        p2 = (tip[0] - 6.0 * tx - 2.2 * nx, tip[1] - 6.0 * ty - 2.2 * ny)
+        p.setBrush(color)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawPolygon(QPolygonF([QPointF(*tip), QPointF(*p1), QPointF(*p2)]))
+    else:
+        pen.setWidthF(2.2)
+        p.setPen(pen)
+        p.drawEllipse(QPointF(c, c), 6.5, 6.5)
+        pen.setWidthF(2.6)
+        p.setPen(pen)
+        for i in range(8):
+            a = math.radians(i * 45)
+            p.drawLine(QPointF(c + 6.0 * math.cos(a), c + 6.0 * math.sin(a)),
+                       QPointF(c + 10.0 * math.cos(a), c + 10.0 * math.sin(a)))
+        pen.setWidthF(1.8)
+        p.setPen(pen)
+        p.drawEllipse(QPointF(c, c), 2.2, 2.2)
     p.end()
     return QIcon(pic)
 
@@ -74,8 +120,21 @@ class Panel(QWidget):
         self.address.setEditable(True)
         self.address.setMinimumContentsLength(17)
         self.address.setEditText(self.store.value("address", ""))
-        self.form.addRow("Bluetooth address", self.address)
-        self.row(("Bluetooth settings", self.bluetooth), ("Paired devices", self.paired))
+        tools = []
+        for kind, tip, fn in (("reload", "Paired devices", self.paired),
+                              ("gear", "Bluetooth settings", self.bluetooth)):
+            button = QPushButton()
+            button.setIcon(tool_icon(kind))
+            button.setIconSize(QSize(20, 20))
+            button.setToolTip(tip)
+            button.setFixedSize(QSize(32, 32))
+            button.clicked.connect(fn)
+            tools.append(button)
+        row = QHBoxLayout()
+        row.addWidget(self.address)
+        for button in tools:
+            row.addWidget(button)
+        self.form.addRow("Bluetooth address", row)
         self.switch = QPushButton()
         self.switch.clicked.connect(self.toggle)
         self.form.addRow(self.switch)
